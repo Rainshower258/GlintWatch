@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.GlintWatch" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/sh_bg</item>
+        <item name="android:statusBarColor">@color/sh_bg</item>
+        <item name="android:navigationBarColor">@color/sh_bg</item>
+        <item name="android:colorAccent">@color/sh_accent</item>
+    </style>
+</resources>

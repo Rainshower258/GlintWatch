@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="log_exports" path="logs/exports/" />
+    <files-path name="redacted_reports" path="reports/redacted/" />
+</paths>
