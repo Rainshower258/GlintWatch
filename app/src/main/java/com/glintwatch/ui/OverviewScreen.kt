@@ -40,11 +40,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glintwatch.EnvInfo
+import com.glintwatch.R
 import com.glintwatch.core.Finding
 import com.glintwatch.core.ModuleUiState
 import com.glintwatch.core.Modules
 import com.glintwatch.core.RiskSummary
 import com.glintwatch.core.Severity
+import com.glintwatch.i18n.msg
 import com.glintwatch.scan.FingerprintSweep
 
 /** 显示巡检摘要、快速排查入口以及各模块上报的线索。 */
@@ -73,21 +75,21 @@ fun OverviewScreen(
             SectionCard(tint = Sh.of(Severity.HIGH).copy(alpha = 0.12f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("需要授予扫描权限", color = Sh.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(msg(R.string.home_scan_permissions_needed), color = Sh.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "缺少：${env.missingPerms.joinToString("、")}",
+                            msg(R.string.home_missing, env.missingPerms.joinToString(msg(R.string.list_separator)) { msg(it) }),
                             color = Sh.Dim,
                             fontSize = 11.sp,
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    GlassPrimaryButton("一键开启") { onRequestPerms() }
+                    GlassPrimaryButton(msg(R.string.home_allow)) { onRequestPerms() }
                 }
             }
         } else if (!env.locationOn) {
             SectionCard(tint = Sh.of(Severity.MEDIUM).copy(alpha = 0.10f)) {
                 Text(
-                    "系统定位总开关未打开，Wi-Fi 列表可能为空。如需扫描周边热点，请先在系统里打开定位开关。",
+                    msg(R.string.location_disabled_hint),
                     color = Sh.Text,
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
@@ -151,15 +153,15 @@ fun OverviewScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    if (summary.score == 0) "快扫会主动探测同网设备，仅限自有或经管理员授权的网络。"
-                    else summary.detail + " 快扫仅限自有或经管理员授权的网络。",
+                    if (summary.score == 0) msg(R.string.quick_scan_warning)
+                    else summary.detail + msg(R.string.quick_scan_warning_short),
                     color = Sh.Dim,
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
                 )
                 Spacer(Modifier.height(14.dp))
                 GlassPrimaryButton(
-                    text = if (sweep.running) "快速排查中…（点此停止）" else "一键快速排查",
+                    text = if (sweep.running) msg(R.string.home_scanning_tap_to_stop) else msg(R.string.home_quick_scan),
                     modifier = Modifier.fillMaxWidth(),
                     color = if (sweep.running) Color(0x28FFFFFF) else Sh.PrimaryBtn,
                     textColor = if (sweep.running) Sh.Text else Sh.PrimaryBtnText,
@@ -182,8 +184,8 @@ fun OverviewScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        StatusPill(true, "当前运行中 $runningCount 个模块")
-                        TextButtonPlain("全部停止") { onStopAll() }
+                        StatusPill(true, msg(R.string.home_active_modules, runningCount))
+                        TextButtonPlain(msg(R.string.home_stop_all)) { onStopAll() }
                     }
                 }
             }
@@ -193,30 +195,30 @@ fun OverviewScreen(
         Spacer(Modifier.height(2.dp))
         ScenarioCard(
             icon = Icons.Outlined.WifiFind,
-            title = "查房间网络",
-            subtitle = "仅在自有或获授权 Wi-Fi 下清点同网设备与周边热点",
+            title = msg(R.string.home_network),
+            subtitle = msg(R.string.home_network_hint),
             status = lanShortStatus(states[Modules.LAN]),
         ) { onGoNetwork(Modules.LAN) }
 
         ScenarioCard(
             icon = Icons.Outlined.CenterFocusWeak,
-            title = "关灯查镜头",
-            subtitle = "暗房找红外夜视小灯与手电镜片反光",
-            status = if (states[Modules.IR]?.running == true) "检测中" else "去排查",
+            title = msg(R.string.home_ir),
+            subtitle = msg(R.string.home_ir_hint),
+            status = if (states[Modules.IR]?.running == true) msg(R.string.home_active) else msg(R.string.home_check),
         ) { onGoPhysical(Modules.IR) }
 
         ScenarioCard(
             icon = Icons.Outlined.MyLocation,
-            title = "贴近找位置",
-            subtitle = "用磁场贴墙扫描和蓝牙/Wi-Fi 信号寻踪",
-            status = if (states[Modules.MAG]?.running == true) "磁场运行中" else "去定位",
+            title = msg(R.string.home_tracker),
+            subtitle = msg(R.string.home_tracker_hint),
+            status = if (states[Modules.MAG]?.running == true) msg(R.string.home_scanning) else msg(R.string.home_locate),
         ) { onGoPhysical(Modules.MAG) }
 
         // 汇总命中证据（可直接下钻）
         if (findings.isNotEmpty()) {
             SectionCard(
-                title = "发现的线索（${findings.size}）",
-                subtitle = "按风险从高到低排列，可进入对应页面核实或标为自己设备",
+                title = msg(R.string.home_findings, findings.size),
+                subtitle = msg(R.string.home_findings_hint),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     findings.forEach { f ->
@@ -224,7 +226,7 @@ fun OverviewScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                GlassSecondaryButton("导出本次排查报告", modifier = Modifier.fillMaxWidth()) {
+                GlassSecondaryButton(msg(R.string.home_export_scan_report), modifier = Modifier.fillMaxWidth()) {
                     onGoRecords("reports")
                 }
             }
@@ -239,25 +241,25 @@ fun OverviewScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("当前环境与排查说明", color = Sh.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(msg(R.string.home_environment_and_limits), color = Sh.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     Text(
                         "${env.label}" + (env.localIp?.let { " · $it" } ?: ""),
                         color = Sh.Dim,
                         fontSize = 10.sp,
                     )
                 }
-                Text(if (showEnvDetail) "收起" else "展开", color = Sh.Dim, fontSize = 11.sp)
+                Text(if (showEnvDetail) msg(R.string.home_collapse) else msg(R.string.home_expand), color = Sh.Dim, fontSize = 11.sp)
             }
             if (showEnvDetail) {
                 Spacer(Modifier.height(10.dp))
-                KeyValue("当前 Wi-Fi", env.ssid ?: "未连接")
-                KeyValue("本机地址", env.localIp ?: "无局域网地址")
-                KeyValue("飞行模式", if (env.airplane) "已开启" else "关闭")
-                KeyValue("定位开关", if (env.locationOn) "已打开" else "未打开")
-                KeyValue("权限状态", if (env.missingPerms.isEmpty()) "齐全" else "缺 ${env.missingPerms.size} 项")
+                KeyValue(msg(R.string.home_wi_fi), env.ssid ?: msg(R.string.home_disconnected))
+                KeyValue(msg(R.string.home_local_ip), env.localIp ?: msg(R.string.home_no_local_address))
+                KeyValue(msg(R.string.home_airplane_mode), if (env.airplane) msg(R.string.home_enabled) else msg(R.string.home_off))
+                KeyValue(msg(R.string.home_location), if (env.locationOn) msg(R.string.home_on) else msg(R.string.location_off))
+                KeyValue(msg(R.string.home_permissions), if (env.missingPerms.isEmpty()) msg(R.string.home_granted) else msg(R.string.permissions_missing_count, env.missingPerms.size))
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "边界提醒：手机无法发现纯离线只插 SD 卡且无红外灯的设备、有线模拟摄像头及 1.2G/5.8G 模拟图传；发现可疑物请保留现场，勿遮挡或拆卸消防、电气设施。",
+                    msg(R.string.home_limitations),
                     color = Sh.Dim,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -309,19 +311,19 @@ private fun ScenarioCard(
 }
 
 private fun lanShortStatus(st: ModuleUiState?): String = when {
-    st == null -> "去排查"
-    st.running -> "扫描中"
-    st.findings.isNotEmpty() -> "${st.findings.size} 条线索"
-    st.tick > 0 -> "已排查"
-    else -> "去排查"
+    st == null -> msg(R.string.home_check)
+    st.running -> msg(R.string.lan_scanning)
+    st.findings.isNotEmpty() -> msg(R.string.lan_findings_count, st.findings.size)
+    st.tick > 0 -> msg(R.string.home_checked)
+    else -> msg(R.string.home_check)
 }
 
 private fun calmHeadline(score: Int): String = when {
-    score >= 65 -> "发现高危目标"
-    score >= 38 -> "高度可疑"
-    score >= 18 -> "值得留意"
-    score >= 6 -> "略有线索"
-    else -> "环境平静"
+    score >= 65 -> msg(R.string.home_high_risk)
+    score >= 38 -> msg(R.string.home_suspicious)
+    score >= 18 -> msg(R.string.home_review)
+    score >= 6 -> msg(R.string.home_minor_signs)
+    else -> msg(R.string.home_no_clear_signs)
 }
 
 private fun riskColor(score: Int) = when {

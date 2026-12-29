@@ -1,5 +1,8 @@
 package com.glintwatch.core
 
+import com.glintwatch.R
+import com.glintwatch.i18n.msg
+
 /** 检测相对邻域更亮的点光源。通过积分图计算窗口均值，合并四邻域候选格，按面积和外环对比度筛选。 */
 object GlintDetector {
 
@@ -33,10 +36,12 @@ object GlintDetector {
     /** 限制连通亮区的面积，排除大片反光。单位为细网格的格数。 */
     const val MAX_AREA = 16
 
-    enum class Sensitivity(val label: String) {
-        CONSERVATIVE("保守"),
-        STANDARD("标准"),
-        SENSITIVE("灵敏"),
+    enum class Sensitivity(private val labelId: Int) {
+        CONSERVATIVE(R.string.sensitivity_low),
+        STANDARD(R.string.sensitivity_standard),
+        SENSITIVE(R.string.sensitivity_high);
+
+        val label: String get() = msg(labelId)
     }
 
     /** 统计"整片发亮"用的亮度门槛 */

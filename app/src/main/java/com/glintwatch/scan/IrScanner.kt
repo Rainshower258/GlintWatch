@@ -8,8 +8,8 @@ import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
-import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
 import android.hardware.camera2.params.OutputConfiguration
 import android.hardware.camera2.params.SessionConfiguration
@@ -23,6 +23,7 @@ import android.os.SystemClock
 import android.util.Range
 import android.util.Size
 import android.view.Surface
+import com.glintwatch.R
 import com.glintwatch.core.AppLog
 import com.glintwatch.core.Detector
 import com.glintwatch.core.Finding
@@ -33,6 +34,8 @@ import com.glintwatch.core.Modules
 import com.glintwatch.core.Perms
 import com.glintwatch.core.RowItem
 import com.glintwatch.core.Severity
+import com.glintwatch.i18n.UiMessage
+import com.glintwatch.i18n.msg
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,12 +49,14 @@ import kotlin.math.max
 class IrScanner(private val ctx: Context) : Detector {
 
     override val id = Modules.IR
-    override val title = "红外灯 / 镜头反光"
+    override val title get() = msg(R.string.ir_ir_and_reflections)
 
-    enum class Mode(val label: String, val facing: Int) {
-        IR_FRONT("红外模式·前摄（看 850/940nm 红外灯）", CameraCharacteristics.LENS_FACING_FRONT),
-        IR_BACK("红外模式·后摄", CameraCharacteristics.LENS_FACING_BACK),
-        GLINT("反光模式·后摄+手电（找镜片反光点）", CameraCharacteristics.LENS_FACING_BACK),
+    enum class Mode(private val labelId: Int, val facing: Int) {
+        IR_FRONT(R.string.ir_front_ir_nm, CameraCharacteristics.LENS_FACING_FRONT),
+        IR_BACK(R.string.ir_rear_ir, CameraCharacteristics.LENS_FACING_BACK),
+        GLINT(R.string.ir_rear_camera_and_flashlight_reflections, CameraCharacteristics.LENS_FACING_BACK);
+
+        val label: String get() = msg(labelId)
     }
 
     data class HotSpot(val nx: Float, val ny: Float, val value: Int)
@@ -59,10 +64,10 @@ class IrScanner(private val ctx: Context) : Detector {
     data class IrState(
         val running: Boolean = false,
         val available: Boolean = true,
-        val unavailableReason: String? = null,
+        val unavailableReason: UiMessage? = null,
         val mode: Mode = Mode.IR_FRONT,
         val sensitivity: GlintDetector.Sensitivity = GlintDetector.Sensitivity.STANDARD,
-        val status: String = "未启动",
+        val statusMessage: UiMessage = UiMessage(R.string.main_idle),
         val gain: Float = 0f,
         val maxBlock: Int = 0,
         val medianBlock: Int = 0,
@@ -76,7 +81,9 @@ class IrScanner(private val ctx: Context) : Detector {
         /** 画面过曝（全白）时无法判断亮点，要提示用户降增益 */
         val overexposed: Boolean = false,
         val log: List<String> = emptyList(),
-    )
+    ) {
+        val status: String get() = statusMessage.render()
+    }
 
     private val _ir = MutableStateFlow(IrState())
     val ir: StateFlow<IrState> = _ir.asStateFlow()
@@ -133,7 +140,7 @@ class IrScanner(private val ctx: Context) : Detector {
 
     fun setMode(m: Mode) {
         if (_ir.value.mode == m) return
-        _ir.update { it.copy(mode = m, status = "切换模式…", hotSpots = emptyList(), grid = emptyList()) }
+        _ir.update { it.copy(mode = m, statusMessage = UiMessage(R.string.ir_switching_modes), hotSpots = emptyList(), grid = emptyList()) }
         if (camThreadStarted) camHandler.post { if (_ir.value.running) openCamera() }
     }
 
@@ -145,41 +152,41 @@ class IrScanner(private val ctx: Context) : Detector {
     fun setSensitivity(s: GlintDetector.Sensitivity) {
         if (_ir.value.sensitivity == s) return
         _ir.update { it.copy(sensitivity = s) }
-        note("视觉灵敏度切换为：${s.label}")
+        note(msg(R.string.ir_sensitivity_set_to, s.label))
     }
 
     override fun start() {
         if (_ir.value.running) return
         val unavailable = when {
-            !Perms.granted(ctx, Manifest.permission.CAMERA) -> "未授予相机权限"
-            camMgr == null -> "无法访问相机服务"
+            !Perms.granted(ctx, Manifest.permission.CAMERA) -> UiMessage(R.string.ir_camera_permission_required)
+            camMgr == null -> UiMessage(R.string.ir_camera_service_unavailable)
             else -> null
         }
         if (unavailable != null) {
-            _ir.update { it.copy(available = false, unavailableReason = unavailable, status = unavailable) }
+            _ir.update { it.copy(available = false, unavailableReason = unavailable, statusMessage = unavailable) }
             _state.update {
                 it.copy(running = false, available = false, unavailableReason = unavailable,
-                    statusText = unavailable, findings = emptyList(), rows = emptyList(), metrics = emptyList())
+                    statusMessage = unavailable, findings = emptyList(), rows = emptyList(), metrics = emptyList())
             }
             return
         }
-        _ir.update { it.copy(running = true, available = true, unavailableReason = null, status = "正在打开相机…") }
+        _ir.update { it.copy(running = true, available = true, unavailableReason = null, statusMessage = UiMessage(R.string.ir_opening_camera)) }
         // 若预览 Surface 尚未就绪（TextureView 在 running=true 后才挂载），等 attachPreview 到来再开相机，
         // 避免并发调用 openCamera 两次触发 Camera2 自驱逐（CONNECT -> EVICT）。
         camHandler.post { if (previewSurface != null) openCamera() }
     }
 
     override fun stop() {
-        _ir.update { it.copy(running = false, status = "已停止") }
-        _state.update { it.copy(running = false, statusText = "已停止") }
+        _ir.update { it.copy(running = false, statusMessage = UiMessage(R.string.tracker_stopped)) }
+        _state.update { it.copy(running = false, statusMessage = UiMessage(R.string.tracker_stopped)) }
         if (camThreadStarted) {
             camHandler.post { closeCamera() }
         }
     }
 
     override fun close() {
-        _ir.update { it.copy(running = false, status = "已停止") }
-        _state.update { it.copy(running = false, statusText = "已停止") }
+        _ir.update { it.copy(running = false, statusMessage = UiMessage(R.string.tracker_stopped)) }
+        _state.update { it.copy(running = false, statusMessage = UiMessage(R.string.tracker_stopped)) }
         if (camThreadStarted) {
             camHandler.post {
                 closeCamera()
@@ -225,7 +232,7 @@ class IrScanner(private val ctx: Context) : Detector {
         val mode = _ir.value.mode
         val picked = pickCamera(mode)
         if (picked == null) {
-            markUnavailable("没有找到匹配的摄像头（${mode.label}）")
+            markUnavailable(UiMessage(R.string.ir_no_matching_camera, mode.label))
             return
         }
         val (idStr, analysisSize) = picked
@@ -252,7 +259,7 @@ class IrScanner(private val ctx: Context) : Detector {
                         if (gen != generation) return
                         device = null
                         closeCamera()
-                        markUnavailable("相机已断开，可停止后重试")
+                        markUnavailable(UiMessage(R.string.ir_camera_disconnected_stop_and_try_again))
                     }
 
                     override fun onError(camera: CameraDevice, error: Int) {
@@ -260,15 +267,15 @@ class IrScanner(private val ctx: Context) : Detector {
                         if (gen != generation) return
                         device = null
                         closeCamera()
-                        markUnavailable("相机打开失败（错误码 $error）")
+                        markUnavailable(UiMessage(R.string.ir_could_not_open_camera_error, error))
                     }
                 },
                 camHandler,
             )
-            note("已选择相机 $idStr，分析分辨率 ${analysisSize.width}x${analysisSize.height}")
+            note(msg(R.string.ir_camera_selected_analysis, idStr, analysisSize.width, analysisSize.height))
         } catch (e: Exception) {
             closeCamera()
-            markUnavailable("相机不可用（${e.javaClass.simpleName}）")
+            markUnavailable(UiMessage(R.string.ir_camera_unavailable, e.javaClass.simpleName))
         }
     }
 
@@ -278,7 +285,7 @@ class IrScanner(private val ctx: Context) : Detector {
         previewSurface?.let { surfaces.add(it) }
         reader?.surface?.let { surfaces.add(it) }
         if (surfaces.isEmpty()) {
-            note("没有可用的输出 Surface")
+            note(msg(R.string.ir_no_output_surface_available))
             return
         }
         try {
@@ -295,7 +302,7 @@ class IrScanner(private val ctx: Context) : Detector {
                 override fun onConfigureFailed(s: CameraCaptureSession) {
                     if (gen != generation) return
                     closeCamera()
-                    markUnavailable("相机会话配置失败")
+                    markUnavailable(UiMessage(R.string.ir_camera_session_setup_failed))
                 }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -312,7 +319,7 @@ class IrScanner(private val ctx: Context) : Detector {
             }
         } catch (e: Exception) {
             closeCamera()
-            markUnavailable("相机会话配置失败（${e.javaClass.simpleName}）")
+            markUnavailable(UiMessage(R.string.ir_session_setup_error, e.javaClass.simpleName))
         }
     }
 
@@ -327,10 +334,10 @@ class IrScanner(private val ctx: Context) : Detector {
             requestBuilder = b
             applyManualTo(b)
             s.setRepeatingRequest(b.build(), captureCallback, camHandler)
-            _ir.update { it.copy(status = "实时检测中") }
+            _ir.update { it.copy(statusMessage = UiMessage(R.string.ir_live)) }
         } catch (e: Exception) {
             closeCamera()
-            markUnavailable("无法启动图像采集（${e.javaClass.simpleName}）")
+            markUnavailable(UiMessage(R.string.ir_could_not_start_capture, e.javaClass.simpleName))
         }
     }
 
@@ -342,7 +349,7 @@ class IrScanner(private val ctx: Context) : Detector {
             applyManualTo(b)
             s.setRepeatingRequest(b.build(), captureCallback, camHandler)
         } catch (e: Exception) {
-            note("曝光设置未生效（${e.javaClass.simpleName}）")
+            note(msg(R.string.ir_exposure_setting_failed, e.javaClass.simpleName))
         }
     }
 
@@ -385,7 +392,7 @@ class IrScanner(private val ctx: Context) : Detector {
             b.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
             b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
             _ir.update { it.copy(gain = 0f) }
-            note("相机已切回自动曝光")
+            note(msg(R.string.ir_auto_exposure_restored))
         }
     }
 
@@ -416,7 +423,7 @@ class IrScanner(private val ctx: Context) : Detector {
         val image: Image = try {
             r.acquireLatestImage() ?: return
         } catch (e: RuntimeException) {
-            markUnavailable("无法读取相机帧（${e.javaClass.simpleName}）")
+            markUnavailable(UiMessage(R.string.ir_could_not_read_frame, e.javaClass.simpleName))
             return
         }
         try {
@@ -547,38 +554,38 @@ class IrScanner(private val ctx: Context) : Detector {
                     hotSpots = spots,
                     grid = displayGrid.toList(),
                     overexposed = overexposed,
-                    status = when {
-                        alert && isGlint -> "发现镜面反光点 ${det.glints.size} 个（局部对比 $contrast）"
-                        alert -> "发现疑似红外点光源 ${det.glints.size} 个（峰值 $mx / 对比 $contrast）"
+                    statusMessage = when {
+                        alert && isGlint -> UiMessage(R.string.ir_reflections_local_contrast, det.glints.size, contrast)
+                        alert -> UiMessage(R.string.ir_possible_ir_spots_peak_contrast, det.glints.size, mx, contrast)
                         isGlint && det.largestBrightArea >= LARGE_BRIGHT_AREA ->
-                            "只有手电照亮的大片光斑，未发现镜面反光点"
-                        overexposed -> "画面过曝：请降低增益或关掉环境灯"
-                        brightAmbient -> "环境太亮（ISO ${st.iso}），请关灯再测"
-                        else -> "实时检测中 · 峰值 $mx · 对比 $contrast"
+                            UiMessage(R.string.ir_broad_flashlight_glare_only_no_distinct)
+                        overexposed -> UiMessage(R.string.ir_overexposed_reduce_gain_or_dim_the)
+                        brightAmbient -> UiMessage(R.string.ir_too_bright_iso_turn_off_the, st.iso)
+                        else -> UiMessage(R.string.ir_live_peak_contrast, mx, contrast)
                     },
                 )
             }
             publishSummary(mx, median, contrast, alert, overexposed, spots, isGlint)
         } catch (e: RuntimeException) {
-            markUnavailable("帧分析暂不可用（${e.javaClass.simpleName}）")
+            markUnavailable(UiMessage(R.string.ir_frame_analysis_unavailable, e.javaClass.simpleName))
         } finally {
             image.close()
         }
     }
 
     /** 舍弃过期检测结果，同一失败在恢复前只记录一次。 */
-    private fun markUnavailable(reason: String) {
+    private fun markUnavailable(reason: UiMessage) {
         if (!_ir.value.running || _ir.value.unavailableReason == reason) return
         streak = 0
-        note(reason)
+        note(reason.render())
         _ir.update {
-            it.copy(available = false, unavailableReason = reason, status = reason,
+            it.copy(available = false, unavailableReason = reason, statusMessage = reason,
                 alert = false, overexposed = false, grid = emptyList(), hotSpots = emptyList(),
                 maxBlock = 0, medianBlock = 0, contrast = 0, fps = 0f)
         }
         _state.update {
             it.copy(running = _ir.value.running, available = false, unavailableReason = reason,
-                statusText = reason, findings = emptyList(), rows = emptyList(), metrics = emptyList())
+                statusMessage = reason, findings = emptyList(), rows = emptyList(), metrics = emptyList())
         }
     }
 
@@ -598,12 +605,12 @@ class IrScanner(private val ctx: Context) : Detector {
                     key = "ir:hotspot",
                     severity = Severity.MEDIUM,
                     confidence = 45,
-                    title = if (glintMode) "发现镜面反光点（局部对比 $contrast）" else "画面中出现异常亮点（亮度差 $contrast）",
-                    detail = "最亮区块 $mx，背景中位数 $median。在暗环境下这可能是红外补光灯；" +
-                        "在开手电模式下，很可能是镜片/金属反光。请移动手机确认亮点是否随视角移动，" +
-                        "并把镜头对准可疑位置复查。",
+                    title = if (glintMode) msg(R.string.ir_reflection_local_contrast, contrast) else msg(R.string.ir_bright_spot_difference, contrast),
+                    detail = msg(R.string.ir_brightest_region_median_background_in_darkness, mx, median) +
+                        msg(R.string.ir_with_the_flashlight_on_a_lens) +
+                        msg(R.string.ir_aim_the_camera_at_the_same),
                     module = id,
-                    evidence = spots.map { "热点(%.2f,%.2f) 亮度=%d".format(it.nx, it.ny, it.value) },
+                    evidence = spots.map { msg(R.string.ir_spot_brightness, it.nx, it.ny, it.value) },
                 )
             )
         }
@@ -613,36 +620,36 @@ class IrScanner(private val ctx: Context) : Detector {
                     key = "ir:overexposed",
                     severity = Severity.LOW,
                     confidence = 80,
-                    title = "画面过曝，当前无法判断亮点",
-                    detail = "整幅画面已达最亮（背景亮度 $median/255），此时亮度差恒为 0。" +
-                        "请把「曝光与增益」调到最左（自动）或关掉环境灯后重试。" +
-                        "红外检测本来就应该在尽量暗的环境里做。",
+                    title = msg(R.string.ir_overexposed_cannot_assess_bright_spots),
+                    detail = msg(R.string.ir_the_frame_is_saturated_background_so, median) +
+                        msg(R.string.ir_set_exposure_and_gain_to_auto) +
+                        msg(R.string.ir_ir_checks_work_best_in_a),
                     module = id,
                 )
             )
         }
         val metrics = listOf(
-            Metric("模式", _ir.value.mode.label.substringBefore("（"), null),
+            Metric(msg(R.string.ir_mode), _ir.value.mode.label.substringBefore(msg(R.string.open_parenthesis)), null),
             Metric(
-                "曝光",
-                if (_ir.value.gain <= 0.01f) "自动" else "手动 %.0f ms".format(_ir.value.exposureMs),
+                msg(R.string.ir_exposure),
+                if (_ir.value.gain <= 0.01f) msg(R.string.camera_auto) else msg(R.string.ir_manual_ms, _ir.value.exposureMs),
                 "ISO ${_ir.value.iso}",
             ),
-            Metric("最高亮度", "$mx", "区块均值 0-255"),
-            Metric("背景亮度", "$median", "全画面中位数"),
+            Metric(msg(R.string.ir_peak), "$mx", msg(R.string.ir_region_mean)),
+            Metric(msg(R.string.ir_background), "$median", msg(R.string.ir_frame_median)),
             if (glintMode) {
-                Metric("局部对比", "$contrast", "反光峰值与邻近背景的亮度差")
+                Metric(msg(R.string.ir_local_contrast), "$contrast", msg(R.string.ir_reflection_peak_minus_nearby_background))
             } else {
-                Metric("亮度差", "$contrast", "未检出候选点时，显示细网格峰值与画面中位数之差")
+                Metric(msg(R.string.ir_difference), "$contrast", msg(R.string.ir_without_a_candidate_shows_the_grid))
             },
-            Metric("帧率", "%.1f fps".format(_ir.value.fps), "分析限速 ~6fps"),
+            Metric(msg(R.string.ir_frame_rate), "%.1f fps".format(_ir.value.fps), msg(R.string.ir_analysis_limited_to_fps)),
         )
         val rows = spots.mapIndexed { i, s ->
             RowItem(
                 id = "spot$i",
-                title = "亮点 #${i + 1}",
-                subtitle = "视野坐标 x=%.0f%% y=%.0f%%".format(s.nx * 100, s.ny * 100),
-                trailing = "亮度 ${s.value}",
+                title = msg(R.string.ir_spot, i + 1),
+                subtitle = msg(R.string.ir_frame_coordinates_x_y, s.nx * 100, s.ny * 100),
+                trailing = msg(R.string.ir_brightness, s.value),
                 severity = if (i == 0 && alert) Severity.MEDIUM else Severity.INFO,
             )
         }
@@ -651,12 +658,12 @@ class IrScanner(private val ctx: Context) : Detector {
                 running = _ir.value.running,
                 available = _ir.value.available,
                 unavailableReason = _ir.value.unavailableReason,
-                statusText = _ir.value.status,
+                statusMessage = _ir.value.statusMessage,
                 metrics = metrics,
-                rowsTitle = "亮点排行（传感器视野坐标）",
+                rowsTitle = msg(R.string.ir_brightest_spots_in_the_camera_frame),
                 rows = rows,
                 findings = findings,
-                note = "把手机静置 2-3 秒让曝光稳定；红外模式建议在全黑环境下扫描。",
+                note = msg(R.string.ir_hold_still_for_seconds_for_exposure),
                 tick = it.tick + 1,
                 log = logSnapshot(),
             )
@@ -670,19 +677,19 @@ class IrScanner(private val ctx: Context) : Detector {
         try {
             session?.close()
         } catch (e: RuntimeException) {
-            note("释放相机会话失败（${e.javaClass.simpleName}）")
+            note(msg(R.string.ir_could_not_close_camera_session, e.javaClass.simpleName))
         }
         session = null
         try {
             device?.close()
         } catch (e: RuntimeException) {
-            note("释放相机设备失败（${e.javaClass.simpleName}）")
+            note(msg(R.string.ir_could_not_close_camera, e.javaClass.simpleName))
         }
         device = null
         try {
             reader?.close()
         } catch (e: RuntimeException) {
-            note("释放图像读取器失败（${e.javaClass.simpleName}）")
+            note(msg(R.string.ir_could_not_close_image_reader, e.javaClass.simpleName))
         }
         reader = null
         requestBuilder = null

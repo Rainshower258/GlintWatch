@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class SweepFindingsTest {
+class SweepFindingsTest : LocalizedTest() {
     @Test
     fun changingRulesPreservesOriginalFingerprintAndItsEvidence() {
         val watched = CustomRule("rule", RuleListType.BLACKLIST, "示例规则", keyword = "示例")

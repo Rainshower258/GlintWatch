@@ -7,14 +7,16 @@ import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
+import android.os.Build
+import com.glintwatch.R
 import com.glintwatch.core.AppLog
 import com.glintwatch.core.Bar
 import com.glintwatch.core.Crash
 import com.glintwatch.core.CustomRule
 import com.glintwatch.core.CustomRulesEngine
 import com.glintwatch.core.Detector
-import com.glintwatch.core.Fingerprint
 import com.glintwatch.core.Finding
+import com.glintwatch.core.Fingerprint
 import com.glintwatch.core.Hit
 import com.glintwatch.core.LanProbeEngine
 import com.glintwatch.core.MatchSubject
@@ -23,11 +25,12 @@ import com.glintwatch.core.ModuleUiState
 import com.glintwatch.core.Modules
 import com.glintwatch.core.Net
 import com.glintwatch.core.RowItem
-import com.glintwatch.core.RuleVerdict
-import com.glintwatch.core.deviceFindings
 import com.glintwatch.core.RuleListType
-import android.os.Build
+import com.glintwatch.core.RuleVerdict
 import com.glintwatch.core.Severity
+import com.glintwatch.core.deviceFindings
+import com.glintwatch.i18n.UiMessage
+import com.glintwatch.i18n.msg
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +59,7 @@ class LanScanner(
 ) : Detector {
 
     override val id = Modules.LAN
-    override val title = "局域网摄像头发现"
+    override val title get() = msg(R.string.lan_local_network)
 
     /** 用户可切换的深度扫描：端口集更大、更慢 */
     @Volatile
@@ -85,7 +88,7 @@ class LanScanner(
     }
 
     private val _state = MutableStateFlow(
-        ModuleUiState(id = id, title = title, statusText = "未开始：选好轮数后点「开始排查」"),
+        ModuleUiState(id = id, title = title, statusMessage = UiMessage(R.string.lan_choose_rounds_and_tap_start_scan)),
     )
     override val state: StateFlow<ModuleUiState> = _state.asStateFlow()
 
@@ -144,11 +147,11 @@ class LanScanner(
         job = scope.launch {
             val selected = Net.scanNetwork(ctx)
             if (selected != null && Build.VERSION.SDK_INT < 33) {
-                note("当前 Android 版本无法限定 mDNS 的发现网络，已跳过此通道")
+                note(msg(R.string.lan_mdns_skipped_this_android_version_cannot))
             }
             total = n
             var done = 0
-            _state.update { it.copy(running = true, statusText = "准备扫描局域网（共 $n 轮）…") }
+            _state.update { it.copy(running = true, statusMessage = UiMessage(R.string.lan_preparing_lan_scan_rounds, n)) }
             try {
                 for (i in 1..n) {
                     round = i
@@ -160,19 +163,19 @@ class LanScanner(
                         throw e
                     } catch (e: Throwable) {
                         Crash.log(id, e)
-                        note("扫描异常：${Crash.describe(e)}")
+                        note(msg(R.string.ble_scan_error, Crash.describe(e)))
                     }
                     done = i
                     if (i < n) delay(4000)
                 }
                 _state.update {
                     if (!it.available) it.copy(running = false)
-                    else it.copy(running = false, statusText = "扫描完成：共 $done 轮 · ${stamp()}")
+                    else it.copy(running = false, statusMessage = UiMessage(R.string.lan_complete_rounds, done, stamp()))
                 }
                 onFinished?.invoke()
             } catch (e: CancellationException) {
                 // 最终状态由本协程写：stop() 只负责取消，避免收尾中的一轮把"已停止"覆盖掉
-                _state.update { it.copy(running = false, statusText = "已停止（完成 $done/$n 轮）") }
+                _state.update { it.copy(running = false, statusMessage = UiMessage(R.string.lan_stopped_rounds_complete, done, n)) }
                 throw e
             }
         }
@@ -194,15 +197,15 @@ class LanScanner(
     private suspend fun runRound(lan: Net.LocalNet?) {
         if (lan == null) {
             val why = if (onCellular()) {
-                "当前只有移动数据（流量），没有局域网可扫描。接上任意 Wi-Fi（哪怕不能上网）即可使用本模块。"
+                UiMessage(R.string.lan_mobile_data_only_connect_to_an)
             } else {
-                "需在同一个私有 Wi-Fi 或以太网上完成检查。网络变化后请重新开始。"
+                UiMessage(R.string.lan_stay_on_the_same_private_wi)
             }
             _state.update {
                 it.copy(
                     available = false,
                     unavailableReason = why,
-                    statusText = "局域网不可用",
+                    statusMessage = UiMessage(R.string.lan_lan_unavailable),
                     metrics = emptyList(),
                     bars = emptyList(),
                     barsTitle = null,
@@ -217,12 +220,12 @@ class LanScanner(
         }
 
         val gateway = gatewayIp(lan)
-        note("第 $round/$total 轮：网卡 ${lan.iface} / ${lan.ip}/${lan.prefixLen}，网关 ${gateway ?: "?"}")
+        note(msg(R.string.lan_round_interface_gateway, round, total, lan.iface, lan.ip, lan.prefixLen, gateway ?: "?"))
 
         val lock = acquireMulticastLock()
         if (!LanProbeEngine.scanMutex.tryLock()) {
             releaseMulticastLock(lock)
-            note("跳过本轮：首页定向快扫正在使用局域网探测，避免并发叠加")
+            note(msg(R.string.lan_round_skipped_quick_scan_is_using))
             return
         }
         try {
@@ -232,7 +235,7 @@ class LanScanner(
             val extraIps = rawExtraIps.filter { Net.isValidLanProbeTarget(it, lan) }
             val skipped = rawExtraIps.size - extraIps.size
             if (skipped > 0) {
-                note("已忽略 $skipped 条非当前子网黑名单 IP（仅允许探测当前已连局域网）")
+                note(msg(R.string.lan_ignored_watchlist_addresses_outside_the_local, skipped))
             }
             val hosts = (Net.hostsIn(lan) + extraIps).distinct().filter { it != lan.ip }
             val ports = ((if (aggressive) DEEP_PORTS else QUICK_PORTS) + extraPorts).distinct()
@@ -241,7 +244,7 @@ class LanScanner(
                 it.copy(
                     available = true,
                     unavailableReason = null,
-                    statusText = "第 $round/$total 轮：扫描 ${hosts.size} 个地址 × ${ports.size} 个端口…",
+                    statusMessage = UiMessage(R.string.lan_round_checking_addresses_ports, round, total, hosts.size, ports.size),
                     tick = it.tick + 1,
                     log = logSnapshot(),
                 )
@@ -261,7 +264,7 @@ class LanScanner(
                 .toSet()
             _state.update {
                 it.copy(
-                    statusText = "第 $round/$total 轮：${candidates.size} 个主机有响应，正在抓取指纹…",
+                    statusMessage = UiMessage(R.string.lan_round_hosts_responded_checking_signatures, round, total, candidates.size),
                     tick = it.tick + 1,
                 )
             }
@@ -360,10 +363,10 @@ class LanScanner(
                 rtspScoredPorts.add(port)
                 hits.add(
                     Hit(
-                        "RTSP 流媒体服务开放(端口 $port)",
+                        msg(R.string.lan_rtsp_service_open_port, port),
                         Severity.HIGH,
                         62,
-                        "TCP $ip:$port 返回 RTSP 响应" + (r.serverHeader?.let { "，Server: $it" } ?: ""),
+                        msg(R.string.quick_tcp_returned_an_rtsp_response, ip, port) + (r.serverHeader?.let { msg(R.string.lan_server, it) } ?: ""),
                     )
                 )
             }
@@ -385,10 +388,10 @@ class LanScanner(
                 if (d.open && d.firstLine?.contains("200") == true) {
                     hits.add(
                         Hit(
-                            "RTSP 路径命中：$label",
+                            msg(R.string.lan_rtsp_path_match, label),
                             Severity.HIGH,
                             74,
-                            "DESCRIBE rtsp://$ip:$rport$path 返回 200（该路径为厂商专有，命中基本可确定设备类型）",
+                            msg(R.string.lan_describe_rtsp_returned_for_a_vendor, ip, rport, path),
                         )
                     )
                     break
@@ -409,13 +412,13 @@ class LanScanner(
             for (x in h) if (hits.none { it.label == x.label }) hits.add(x)
             if (h.isNotEmpty()) {
                 val scheme = if (p in TLS_PORTS) "HTTPS" else "HTTP"
-                evidence.add("$scheme $ip:$p 响应含摄像头指纹" + (r.certSubject?.let { "（证书: ${it.take(60)}）" } ?: ""))
+                evidence.add(msg(R.string.lan_response_contains_a_camera_signature, scheme, ip, p) + (r.certSubject?.let { msg(R.string.lan_certificate, it.take(60)) } ?: ""))
             }
         }
         // AirPlay 接收器也使用 5000/7000 端口，避免将其重复计为摄像头线索。
         val airPlay = listOfNotNull(server, multicast.servers[ip]).any { AIRPLAY.containsMatchIn(it) }
         if (airPlay) {
-            hits.add(Hit("Apple 隔空播放接收器（Mac/Apple TV/HomePod）", Severity.INFO, 0, "Server: $server"))
+            hits.add(Hit(msg(R.string.lan_apple_airplay_receiver_mac_apple_tv), Severity.INFO, 0, "Server: $server"))
         }
         // 非 Web 端口如果开着，也顺手给个指纹提示（已在 RTSP 探针计分的端口不重复叠加）
         for (p in openPorts) {
@@ -423,7 +426,7 @@ class LanScanner(
             if (airPlay && p in AIRPLAY_PORTS) continue
             val fp = Fingerprint.portFingerprint(p) ?: continue
             if (fp.severity == Severity.INFO) continue
-            hits.add(Hit(fp.label, fp.severity, fp.confidence, "TCP $ip:$p 开放（${fp.note}）"))
+            hits.add(Hit(fp.label, fp.severity, fp.confidence, msg(R.string.quick_tcp_open, ip, p, fp.note)))
         }
 
         // SSDP
@@ -448,9 +451,9 @@ class LanScanner(
             val flag = svc.substringAfter('|', "")
             val hit = mdnsHit(typ, flag)
             if (hit != null) {
-                hits.add(hit.copy(evidence = "$ip 通过 mDNS 宣告 $typ" + if (flag == "ci17") "（HomeKit 类别 ci=17 = 摄像头）" else ""))
+                hits.add(hit.copy(evidence = msg(R.string.lan_announced_via_mdns, ip, typ) + if (flag == "ci17") msg(R.string.lan_homekit_camera_category_ci) else ""))
             } else {
-                hits.add(Hit("mDNS 服务 $typ", Severity.INFO, 15, "$ip 宣告 $typ"))
+                hits.add(Hit(msg(R.string.lan_mdns_service, typ), Severity.INFO, 15, msg(R.string.lan_announced, ip, typ)))
             }
         }
 
@@ -462,7 +465,7 @@ class LanScanner(
 
         // 厂商出厂默认地址：只是旁证，单独不足以定性
         Fingerprint.defaultIpNote(ip)?.let { note ->
-            hits.add(Hit(note, Severity.MEDIUM, 38, "该地址与厂商出厂默认地址一致（$note）"))
+            hits.add(Hit(note, Severity.MEDIUM, 38, msg(R.string.lan_matches_the_vendor_default_ip, note)))
         }
 
         val mac = multicast.mac[ip] ?: Net.readArpTable().firstOrNull { it.first == ip }?.second
@@ -474,7 +477,7 @@ class LanScanner(
                         oui.vendor,
                         oui.kind.risk,
                         oui.confidence,
-                        "MAC $it 前缀属于 ${oui.vendor}（${oui.kind.label}）",
+                        msg(R.string.lan_mac_prefix_belongs_to, it, oui.vendor, oui.kind.label),
                     )
                 )
             }
@@ -686,33 +689,33 @@ class LanScanner(
         val sorted = hosts.sortedWith(compareByDescending<Host> { it.verdict.isBlacklisted }.thenByDescending { it.score })
         for (h in sorted) {
             val label = when {
-                h.isSelf -> "本机"
-                h.whitelistedName != null -> "${h.whitelistedName}（白名单）"
-                h.blacklistedName != null -> "${h.blacklistedName}（黑名单）"
-                h.isGateway -> "本机网关 / 路由器"
-                else -> "(未知主机)"
+                h.isSelf -> msg(R.string.lan_this_phone)
+                h.whitelistedName != null -> msg(R.string.lan_mine, h.whitelistedName)
+                h.blacklistedName != null -> msg(R.string.lan_watchlist, h.blacklistedName)
+                h.isGateway -> msg(R.string.lan_local_gateway_or_router)
+                else -> msg(R.string.lan_unknown_host)
             }
             rows.add(
                 RowItem(
                     id = h.ip,
                     title = "$label  ·  ${h.ip}",
                     subtitle = buildString {
-                        append("开放端口: ").append(h.openPorts.joinToString(", "))
+                        append(msg(R.string.lan_open_ports)).append(h.openPorts.joinToString(", "))
                         h.server?.let { append("  ·  Server: ").append(it) }
                         h.rtspServer?.let { append("  ·  RTSP: ").append(it) }
-                        h.realm?.let { append("  ·  认证域: ").append(it) }
-                        h.title?.let { append("  ·  标题: ").append(it.take(30)) }
+                        h.realm?.let { append(msg(R.string.lan_realm)).append(it) }
+                        h.title?.let { append(msg(R.string.lan_title)).append(it.take(30)) }
                         h.mac?.let { append("  ·  MAC ").append(it) }
                         if (h.onvif) append("  ·  ONVIF")
                         if (h.mdns.isNotEmpty()) append("  ·  mDNS ").append(h.mdns.joinToString(","))
                     },
                     badge = when {
                         h.isSelf -> null
-                        h.whitelistedName != null -> "自己设备"
-                        h.blacklistedName != null -> "重点关注"
-                        h.score >= 70 -> "疑似摄像头"
-                        h.score >= 40 -> "待确认"
-                        h.score >= 20 -> "轻微线索"
+                        h.whitelistedName != null -> msg(R.string.records_my_devices)
+                        h.blacklistedName != null -> msg(R.string.common_watch)
+                        h.score >= 70 -> msg(R.string.wifi_possible_camera)
+                        h.score >= 40 -> msg(R.string.wifi_review)
+                        h.score >= 20 -> msg(R.string.lan_minor)
                         else -> null
                     },
                     severity = when {
@@ -723,11 +726,11 @@ class LanScanner(
                         h.score >= 20 -> Severity.LOW
                         else -> Severity.INFO
                     },
-                    trailing = "评分 ${h.score}",
+                    trailing = msg(R.string.lan_score, h.score),
                     fraction = h.score / 100f,
                     evidence = buildList {
-                        h.verdict.whitelistedBy?.let { add("命中白名单「${it.name}」（${it.summaryFields()}）") }
-                        h.verdict.blacklistedBy.forEach { add("命中黑名单「${it.name}」（${it.summaryFields()}）") }
+                        h.verdict.whitelistedBy?.let { add(msg(R.string.quick_matched_my_devices, it.name, it.summaryFields())) }
+                        h.verdict.blacklistedBy.forEach { add(msg(R.string.quick_matched_watchlist, it.name, it.summaryFields())) }
                         addAll(h.hits.map { it.evidence })
                     },
                     quickIp = if (h.isSelf) null else h.ip,
@@ -739,11 +742,11 @@ class LanScanner(
             )
             if (!h.isSelf && !h.verdict.isWhitelisted && (h.score >= 20 || h.verdict.isBlacklisted)) {
                 val detail = buildString {
-                    append("开放端口 ").append(h.openPorts.joinToString("/"))
-                    if (h.onvif) append("，响应 ONVIF 摄像机协议")
-                    if (h.rtspServer != null) append("，RTSP 服务标识 ${h.rtspServer}")
-                    append("。")
-                    if (h.isGateway) append("（该地址是本机网关/路由器，已降低评分）")
+                    append(msg(R.string.lan_open_ports_detail)).append(h.openPorts.joinToString("/"))
+                    if (h.onvif) append(msg(R.string.lan_onvif_response))
+                    if (h.rtspServer != null) append(msg(R.string.lan_rtsp_server, h.rtspServer))
+                    append(msg(R.string.sentence_end))
+                    if (h.isGateway) append(msg(R.string.lan_score_reduced_for_the_local_gateway))
                 }
                 val fingerprint = if (h.score < 20) null else Finding(
                     key = "lan:${h.ip}",
@@ -753,14 +756,14 @@ class LanScanner(
                         else -> Severity.LOW
                     },
                     confidence = h.score.coerceAtMost(95),
-                    title = (if (h.score >= 70) "疑似网络摄像头线索 " else "待核实网络设备 ") +
-                        h.ip + (h.title?.let { "（$it）" } ?: ""),
+                    title = (if (h.score >= 70) msg(R.string.lan_possible_ip_camera) else msg(R.string.lan_device_to_review)) +
+                        h.ip + (h.title?.let { msg(R.string.parenthetical, it) } ?: ""),
                     detail = detail,
                     module = id,
                     evidence = h.hits.map { it.evidence } + h.hits.map { it.label }.distinct(),
                 )
                 findings += h.verdict.deviceFindings(
-                    fingerprint, "lan:rule:${h.ip}", "命中关注规则：${h.ip}", id, detail,
+                    fingerprint, "lan:rule:${h.ip}", msg(R.string.lan_watchlist_match, h.ip), id, detail,
                 )
             }
             bars.add(
@@ -785,29 +788,29 @@ class LanScanner(
         val mdnsTypes = mdns.filterKeys { it != "__resolved__" }.keys.toList()
 
         if (sorted.none { it.score >= 20 } && sorted.isNotEmpty()) {
-            note("第 $round/$total 轮完成：${sorted.size} 个主机有开放端口，未发现摄像头特征")
+            note(msg(R.string.lan_round_complete_hosts_with_open_ports, round, total, sorted.size))
         }
 
         val metrics = listOf(
-            Metric("本机地址", "${lan.ip}/${lan.prefixLen}", "网卡 ${lan.iface}"),
-            Metric("已扫地址", "$scanned", if (aggressive) "深度模式" else "快速模式"),
-            Metric("有响应主机", "${sorted.size}", "至少有一个开放端口"),
-            Metric("SSDP/UPnP", "$ssdpCount", "回应的 UPnP 设备数"),
-            Metric("ONVIF 摄像机", "$onvifCount", "WS-Discovery 回应的摄像机数"),
+            Metric(msg(R.string.home_local_ip), "${lan.ip}/${lan.prefixLen}", msg(R.string.lan_interface, lan.iface)),
+            Metric(msg(R.string.lan_addresses_checked), "$scanned", if (aggressive) msg(R.string.lan_extended) else msg(R.string.lan_quick)),
+            Metric(msg(R.string.lan_responses), "${sorted.size}", msg(R.string.lan_at_least_one_open_port)),
+            Metric("SSDP/UPnP", "$ssdpCount", msg(R.string.lan_upnp_responses)),
+            Metric(msg(R.string.lan_onvif_cameras), "$onvifCount", msg(R.string.lan_camera_responses_to_ws_discovery)),
             Metric(
-                "私有协议命中",
+                msg(R.string.lan_protocol_matches),
                 "${multicast.vendor.values.sumOf { it.size }}",
-                "SADP(海康)/PPPP(A9针孔)/DHIP(大华)/Vivotek/Foscam",
+                msg(R.string.lan_sadp_hikvision_pppp_a9_dhip_dahua),
             ),
-            Metric("mDNS 服务", "${mdnsTypes.size} 类 / $resolvedMdns 解析", mdnsTypes.joinToString(" ") { it.substringAfter("_").substringBefore(".") }),
+            Metric(msg(R.string.lan_mdns_services), msg(R.string.lan_types_resolved, mdnsTypes.size, resolvedMdns), mdnsTypes.joinToString(" ") { it.substringAfter("_").substringBefore(".") }),
         )
 
         val note = buildString {
-            append("第 $round/$total 轮 · ")
-            append(if (aggressive) "深度端口集 " else "快速端口集 ")
+            append(msg(R.string.lan_round, round, total))
+            append(if (aggressive) msg(R.string.lan_extended_ports) else msg(R.string.lan_quick_ports))
             append(QUICK_PORTS.size).append("/").append(DEEP_PORTS.size).append(" · ")
-            append("扫描范围仅限本网段(最多 /24)。跨网段、开客户端隔离的公共 Wi-Fi、纯离线设备都扫不到。")
-            append("（Android 10 起系统禁止普通应用读取 /proc/net/arp，所以只能主动探测，无法靠 ARP 表被动列设备。）")
+            append(msg(R.string.lan_checks_are_limited_to_the_local))
+            append(msg(R.string.lan_since_android_ordinary_apps_cannot_read))
         }
 
         _state.update {
@@ -815,11 +818,11 @@ class LanScanner(
                 running = preserveRunning,
                 available = true,
                 unavailableReason = null,
-                statusText = if (preserveRunning) "第 $round/$total 轮完成 · ${sorted.size} 台设备响应 · ${stamp()}" else it.statusText,
+                statusMessage = if (preserveRunning) UiMessage(R.string.lan_round_complete_responses, round, total, sorted.size, stamp()) else it.statusMessage,
                 metrics = metrics,
-                barsTitle = "设备可疑度评分（0-100）",
+                barsTitle = msg(R.string.lan_device_score),
                 bars = bars,
-                rowsTitle = "同网段设备",
+                rowsTitle = msg(R.string.lan_local_devices),
                 rows = rows,
                 findings = findings,
                 note = note,
@@ -908,16 +911,16 @@ class LanScanner(
 
         /** 根据服务类型和 HomeKit 类别生成线索。通用 HTTP 服务本身不参与评分。 */
         private fun mdnsHit(type: String, flag: String): Hit? = when {
-            type.contains("_axis-video") -> Hit("Axis 摄像机 mDNS 服务", Severity.HIGH, 78, "")
-            type.contains("_axis-nvr") -> Hit("Axis 录像机 mDNS 服务", Severity.HIGH, 74, "")
+            type.contains("_axis-video") -> Hit(msg(R.string.lan_axis_camera_mdns_service), Severity.HIGH, 78, "")
+            type.contains("_axis-nvr") -> Hit(msg(R.string.lan_axis_recorder_mdns_service), Severity.HIGH, 74, "")
             type.contains("_vapix-http") || type.contains("_vapix-https") ->
-                Hit("Axis VAPIX 服务（Axis 摄像机/录像机）", Severity.HIGH, 74, "")
-            type.contains("_amba-cam") -> Hit("Ambarella 摄像机 mDNS 服务", Severity.HIGH, 76, "")
-            type.contains("_arec") -> Hit("Arecont Vision 摄像机 mDNS 服务", Severity.HIGH, 70, "")
-            type.contains("_rtsp") -> Hit("mDNS 声明 _rtsp._tcp（视频流服务）", Severity.HIGH, 70, "")
+                Hit(msg(R.string.lan_axis_vapix_service_camera_or_recorder), Severity.HIGH, 74, "")
+            type.contains("_amba-cam") -> Hit(msg(R.string.lan_ambarella_camera_mdns_service), Severity.HIGH, 76, "")
+            type.contains("_arec") -> Hit(msg(R.string.lan_arecont_vision_camera_mdns_service), Severity.HIGH, 70, "")
+            type.contains("_rtsp") -> Hit(msg(R.string.lan_mdns_advertises_an_rtsp_streaming_service), Severity.HIGH, 70, "")
             type.contains("_hap") && flag == "ci17" ->
-                Hit("HomeKit 设备且类别为摄像头（ci=17）", Severity.HIGH, 80, "")
-            type.contains("_hap") -> Hit("HomeKit 设备（不必然是摄像头，ci≠17）", Severity.LOW, 26, "")
+                Hit(msg(R.string.lan_homekit_camera), Severity.HIGH, 80, "")
+            type.contains("_hap") -> Hit(msg(R.string.lan_homekit_device_ci_camera_unconfirmed), Severity.LOW, 26, "")
             else -> null
         }
     }

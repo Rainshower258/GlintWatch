@@ -3,11 +3,6 @@ package com.glintwatch.ui
 import android.content.Context
 import android.media.AudioManager
 import android.os.SystemClock
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import com.glintwatch.core.ModuleControl
-import com.glintwatch.core.Modules
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,10 +36,17 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.glintwatch.R
 import com.glintwatch.RadarTarget
+import com.glintwatch.core.ModuleControl
+import com.glintwatch.core.Modules
 import com.glintwatch.core.Proximity
 import com.glintwatch.core.RowItem
 import com.glintwatch.core.Severity
+import com.glintwatch.i18n.msg
 import kotlinx.coroutines.delay
 
 /** 用信号强度变化驱动寻踪页的图表和提示音。人体遮挡和多径反射均会影响读数。 */
@@ -83,33 +85,33 @@ fun FinderScreen(
 
     Column(Modifier.fillMaxWidth()) {
         SectionCard(
-            title = "信号寻踪",
-            subtitle = "选一个目标锁定，然后拿着手机缓慢移动；读数变大＝更近",
+            title = msg(R.string.tracker_signal_tracker),
+            subtitle = msg(R.string.tracker_intro),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("声音提示（越近响得越快）", color = Sh.Text, fontSize = 12.sp)
-                    Text("人体遮挡会造成明显衰减，可用身体做「遮罩」判断方位", color = Sh.Dim, fontSize = 10.sp)
+                    Text(msg(R.string.tracker_audio_cues), color = Sh.Text, fontSize = 12.sp)
+                    Text(msg(R.string.tracker_audio_hint), color = Sh.Dim, fontSize = 10.sp)
                 }
                 Switch(checked = soundOn, onCheckedChange = onSound)
             }
-            Text("关闭声音会停止本页开启的扫描。网络页开启的扫描会继续。", color = Sh.Dim, fontSize = 11.sp)
-            for ((id, label) in listOf(Modules.BLE to "蓝牙", Modules.WIFI to "Wi-Fi")) {
+            Text(msg(R.string.tracker_audio_stop_hint), color = Sh.Dim, fontSize = 11.sp)
+            for ((id, label) in listOf(Modules.BLE to msg(R.string.tracker_bluetooth), Modules.WIFI to "Wi-Fi")) {
                 val running = if (id == Modules.BLE) bleRunning else wifiRunning
                 val status = when {
-                    id in requests.modules && running -> "扫描中 · 网络页已开启"
-                    id in requests.modules -> "等待扫描 · 网络页已开启"
-                    running -> "扫描中"
-                    id in requests.finder -> "等待扫描"
-                    else -> "已停止"
+                    id in requests.modules && running -> msg(R.string.tracker_scanning_network_tab_active)
+                    id in requests.modules -> msg(R.string.tracker_waiting_network_tab_active)
+                    running -> msg(R.string.lan_scanning)
+                    id in requests.finder -> msg(R.string.tracker_waiting)
+                    else -> msg(R.string.tracker_stopped)
                 }
-                ToggleRow("寻踪${label}扫描", status, id in requests.finder) { onChannel(id, it) }
+                ToggleRow(msg(R.string.tracker_track_via, label), status, id in requests.finder) { onChannel(id, it) }
             }
             if (soundOn) {
                 Spacer(Modifier.height(6.dp))
                 ChoiceRow(
-                    label = "提示音音量",
-                    hint = "只调提示音本身，不改系统音量；声音走「闹钟」通道，媒体静音也能听到",
+                    label = msg(R.string.tracker_cue_volume),
+                    hint = msg(R.string.tracker_volume_hint),
                     choices = listOf(25, 50, 75, 100),
                     selected = soundVolume,
                     suffix = "%",
@@ -117,7 +119,7 @@ fun FinderScreen(
                 )
                 if (alarmVol == 0) {
                     Text(
-                        "系统闹钟音量为 0，提示音会听不到：请在系统里调高闹钟音量",
+                        msg(R.string.tracker_alarm_muted),
                         color = Sh.of(Severity.MEDIUM),
                         fontSize = 10.sp,
                     )
@@ -125,8 +127,8 @@ fun FinderScreen(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "注意：RSSI 只是相对强度，受手握姿势、墙面反射、人体遮挡影响很大，" +
-                    "不能换算成距离。请多次往返移动取趋势，不要看单次跳变。",
+                msg(R.string.tracker_rssi_limitations) +
+                    msg(R.string.tracker_rssi_trends),
                 color = Sh.of(Severity.MEDIUM),
                 fontSize = 10.sp,
                 lineHeight = 14.sp,
@@ -134,11 +136,11 @@ fun FinderScreen(
         }
 
         if (target == null) {
-            SectionCard(title = "选择要寻踪的目标", subtitle = "来自蓝牙与 Wi-Fi 两个模块的实时列表") {
-                Text("蓝牙设备（按信号强度）", color = Sh.Dim, fontSize = 11.sp)
+            SectionCard(title = msg(R.string.tracker_choose_a_target), subtitle = msg(R.string.tracker_live_bluetooth_and_wi_fi_results)) {
+                Text(msg(R.string.tracker_bluetooth_by_signal_strength), color = Sh.Dim, fontSize = 11.sp)
                 Spacer(Modifier.height(6.dp))
                 if (bleRows.isEmpty()) {
-                    Text(if (bleRunning) "正在等待蓝牙广播…" else "暂无结果，可在上方开启蓝牙扫描", color = Sh.Dim, fontSize = 11.sp)
+                    Text(if (bleRunning) msg(R.string.tracker_waiting_for_bluetooth_signals) else msg(R.string.tracker_no_results_turn_on_bluetooth_scanning), color = Sh.Dim, fontSize = 11.sp)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     bleRows.take(14).forEach { r ->
@@ -146,10 +148,10 @@ fun FinderScreen(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("Wi-Fi 热点（按信号强度）", color = Sh.Dim, fontSize = 11.sp)
+                Text(msg(R.string.tracker_wi_fi_by_signal_strength), color = Sh.Dim, fontSize = 11.sp)
                 Spacer(Modifier.height(6.dp))
                 if (wifiRows.isEmpty()) {
-                    Text(if (wifiRunning) "正在等待 Wi-Fi 扫描结果…" else "暂无结果，可在上方开启 Wi-Fi 扫描", color = Sh.Dim, fontSize = 11.sp)
+                    Text(if (wifiRunning) msg(R.string.tracker_waiting_for_wi_fi_results) else msg(R.string.tracker_no_results_turn_on_wi_fi), color = Sh.Dim, fontSize = 11.sp)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     wifiRows.take(14).forEach { r ->
@@ -158,7 +160,7 @@ fun FinderScreen(
                 }
             }
         } else {
-            SectionCard(title = "已锁定：${target.label}", subtitle = "${if (target.kind == "ble") "BLE" else "Wi-Fi"} · ${target.id}") {
+            SectionCard(title = msg(R.string.tracker_tracking, target.label), subtitle = "${if (target.kind == "ble") "BLE" else "Wi-Fi"} · ${target.id}") {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         latest?.let { "$it" } ?: "--",
@@ -170,20 +172,20 @@ fun FinderScreen(
                     Spacer(Modifier.weight(1f))
                     Column(horizontalAlignment = Alignment.End) {
                         Text(trendText(history), color = trendColor(history), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text("近 ${history.size} 次采样", color = Sh.Dim, fontSize = 10.sp)
+                        Text(msg(R.string.tracker_last_samples, history.size), color = Sh.Dim, fontSize = 10.sp)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 if (lostReason != null) {
                     Spacer(Modifier.height(4.dp))
-                    Text("目标信号丢失：$lostReason", color = Sh.of(Severity.HIGH), fontSize = 11.sp, lineHeight = 15.sp)
+                    Text(msg(R.string.tracker_signal_lost, lostReason), color = Sh.of(Severity.HIGH), fontSize = 11.sp, lineHeight = 15.sp)
                     Spacer(Modifier.height(4.dp))
                 }
                 MiniBar(Proximity.fraction(smooth ?: -100), level?.let { Sh.of(it.severity) } ?: Sh.Dim, 8)
                 if (level != null) {
                     Spacer(Modifier.height(4.dp))
-                    val basis = if (target.kind == Modules.WIFI) "最近一次观测" else "最近 4 次平均"
-                    Text("距离感：${level.label}（$basis $smooth dBm）", color = Sh.of(level.severity), fontSize = 11.sp)
+                    val basis = if (target.kind == Modules.WIFI) msg(R.string.tracker_latest) else msg(R.string.tracker_sample_average)
+                    Text(msg(R.string.tracker_signal_dbm, level.label, basis, smooth), color = Sh.of(level.severity), fontSize = 11.sp)
                 }
                 Spacer(Modifier.height(12.dp))
 
@@ -219,20 +221,20 @@ fun FinderScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("当前", latest?.toString() ?: "--")
-                    Chip("最强", history.maxOrNull()?.toString() ?: "--")
-                    Chip("最弱", history.minOrNull()?.toString() ?: "--")
-                    Chip("均值", history.takeLast(20).average().takeIf { !it.isNaN() }?.toInt()?.toString() ?: "--")
+                    Chip(msg(R.string.tracker_now), latest?.toString() ?: "--")
+                    Chip(msg(R.string.tracker_peak), history.maxOrNull()?.toString() ?: "--")
+                    Chip(msg(R.string.tracker_low), history.minOrNull()?.toString() ?: "--")
+                    Chip(msg(R.string.tracker_avg), history.takeLast(20).average().takeIf { !it.isNaN() }?.toInt()?.toString() ?: "--")
                 }
                 Spacer(Modifier.height(10.dp))
-                OutlinedButton(onClick = onClear) { Text("重新选择目标", fontSize = 12.sp) }
+                OutlinedButton(onClick = onClear) { Text(msg(R.string.tracker_change_target), fontSize = 12.sp) }
             }
 
-            SectionCard(title = "怎么用声光反馈找方向") {
+            SectionCard(title = msg(R.string.tracker_how_to_follow_a_signal)) {
                 Text(
-                    "① 把手机竖在胸前，缓慢转身。每个方向稍作停留，观察信号变化。\n" +
-                        "② 朝读数较强的方向走几步，再换个位置重复观察。墙壁、家具和人体遮挡都会影响读数。\n" +
-                        "③ 信号持续较强时，目视检查附近物件。提示音反映信号强弱，无法测出距离或方位。",
+                    msg(R.string.guide_tracker_step_1) +
+                        msg(R.string.guide_tracker_step_2) +
+                        msg(R.string.guide_tracker_step_3),
                     color = Sh.Dim,
                     fontSize = 11.sp,
                     lineHeight = 17.sp,
@@ -315,14 +317,14 @@ private fun Chip(label: String, value: String) {
 
 /** 近 5 次与之前均值的差，判断"正在靠近 / 远离" */
 private fun trendText(h: List<Int>): String {
-    if (h.size < 6) return "采样中…"
+    if (h.size < 6) return msg(R.string.tracker_sampling)
     val recent = h.takeLast(5).average()
     val before = h.dropLast(5).takeLast(10).average()
     val d = recent - before
     return when {
-        d > 4 -> "↑ 正在靠近"
-        d < -4 -> "↓ 正在远离"
-        else -> "→ 基本没动"
+        d > 4 -> msg(R.string.tracker_stronger)
+        d < -4 -> msg(R.string.tracker_weaker)
+        else -> msg(R.string.tracker_steady)
     }
 }
 

@@ -1,5 +1,8 @@
 package com.glintwatch.core
 
+import com.glintwatch.i18n.UiMessage
+import com.glintwatch.i18n.AppText
+import java.util.Locale
 import java.io.File
 import java.io.IOException
 import org.junit.Assert.assertEquals
@@ -10,8 +13,25 @@ import org.junit.rules.TemporaryFolder
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ReportBuilderTest {
+class ReportBuilderTest : LocalizedTest() {
     @get:Rule val tmp = TemporaryFolder()
+
+    @Test
+    fun englishRedactedReportUsesEnglishForExistingResults() {
+        val snapshot = sampleSnapshot()
+        AppText.select(Locale.ENGLISH)
+        val markdown = ReportBuilder.buildMarkdown(snapshot)
+        val json = ReportBuilder.buildJson(snapshot)
+        assertTrue(markdown.startsWith("# GlintWatch room inspection report"))
+        assertTrue("88% confidence" in markdown)
+        assertTrue("Independent finding" in json)
+        assertTrue("glintwatch-report-v1" in json)
+        for (report in listOf(markdown, json)) {
+            assertFalse(report.any { it in '一'..'鿿' })
+            assertFalse("192.0.2.55" in report)
+            assertFalse("Fixture" in report)
+        }
+    }
 
     private fun sampleSnapshot(): ReportSnapshot {
         val finding = Finding(
@@ -28,7 +48,7 @@ class ReportBuilderTest {
                 id = Modules.LAN,
                 title = "局域网设备",
                 running = false,
-                statusText = "Fixture status",
+                statusMessage = UiMessage.literal("Fixture status"),
                 tick = 1,
                 findings = listOf(finding),
                 metrics = listOf(Metric("Fixture metric", "Fixture metric value")),
@@ -37,14 +57,14 @@ class ReportBuilderTest {
                 id = Modules.WIFI,
                 title = "Wi-Fi 热点",
                 running = false,
-                statusText = "待启动",
+                statusMessage = UiMessage.literal("待启动"),
                 tick = 0,
             ),
             Modules.IR to ModuleUiState(
                 id = Modules.IR,
                 title = "红外与镜头反光",
                 running = false,
-                statusText = "待启动",
+                statusMessage = UiMessage.literal("待启动"),
                 tick = 0,
             ),
         )

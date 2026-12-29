@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,16 +34,19 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.glintwatch.R
 import com.glintwatch.core.CustomRule
 import com.glintwatch.core.CustomRulesEngine
 import com.glintwatch.core.LogEntry
 import com.glintwatch.core.LogLevel
 import com.glintwatch.core.LogSessionInfo
 import com.glintwatch.core.OuiData
-import com.glintwatch.core.RuleListType
 import com.glintwatch.core.ReportStore
+import com.glintwatch.core.RuleListType
 import com.glintwatch.core.SavedReport
 import com.glintwatch.core.Severity
+import com.glintwatch.i18n.AppText
+import com.glintwatch.i18n.msg
 import com.glintwatch.scan.FingerprintSweep
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -82,9 +86,9 @@ fun RecordsScreen(
     Column(Modifier.fillMaxWidth()) {
         LiquidSegmentBar(
             items = listOf(
-                "rules" to "我的名单",
-                "reports" to "扫描报告",
-                "logs" to "运行日志",
+                "rules" to msg(R.string.records_my_lists),
+                "reports" to msg(R.string.records_reports),
+                "logs" to msg(R.string.records_logs),
             ),
             selected = subTab,
             onSelect = onSubTab,
@@ -146,15 +150,15 @@ fun RecordsScreen(
             onDismissRequest = { confirmClearLogs = false },
             containerColor = Sh.Surface,
             shape = GlassCardShape,
-            title = { Text("清空全部历史日志？", color = Sh.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) },
-            text = { Text("将删除所有本地会话日志与当前内存记录，删除后无法恢复。", color = Sh.Dim, fontSize = 12.sp) },
+            title = { Text(msg(R.string.records_clear_all_logs), color = Sh.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) },
+            text = { Text(msg(R.string.records_this_permanently_deletes_saved_sessions_and), color = Sh.Dim, fontSize = 12.sp) },
             confirmButton = {
                 TextButton(onClick = { onClearAllLogs(); confirmClearLogs = false }) {
-                    Text("确认清空", color = Sh.of(Severity.CRITICAL))
+                    Text(msg(R.string.records_clear_all), color = Sh.of(Severity.CRITICAL))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClearLogs = false }) { Text("取消", color = Sh.Dim) }
+                TextButton(onClick = { confirmClearLogs = false }) { Text(msg(R.string.records_cancel), color = Sh.Dim) }
             },
         )
     }
@@ -164,15 +168,15 @@ fun RecordsScreen(
             onDismissRequest = { confirmClearReports = false },
             containerColor = Sh.Surface,
             shape = GlassCardShape,
-            title = { Text("清空全部扫描报告？", color = Sh.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) },
-            text = { Text("已保存在本地的历史报告将被全部移除。", color = Sh.Dim, fontSize = 12.sp) },
+            title = { Text(msg(R.string.records_clear_all_reports), color = Sh.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) },
+            text = { Text(msg(R.string.records_this_deletes_all_reports_saved_in), color = Sh.Dim, fontSize = 12.sp) },
             confirmButton = {
                 TextButton(onClick = { onClearReports(); confirmClearReports = false }) {
-                    Text("确认清空", color = Sh.of(Severity.CRITICAL))
+                    Text(msg(R.string.records_clear_all), color = Sh.of(Severity.CRITICAL))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClearReports = false }) { Text("取消", color = Sh.Dim) }
+                TextButton(onClick = { confirmClearReports = false }) { Text(msg(R.string.records_cancel), color = Sh.Dim) }
             },
         )
     }
@@ -199,20 +203,20 @@ private fun RulesSubView(
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("我的黑 / 白名单", color = Sh.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(msg(R.string.records_device_lists), color = Sh.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "重点关注 ${blacks.size} 条 · 自己设备 ${whites.size} 条 · 只需填任意 1 项",
+                    msg(R.string.records_watching_mine_one_field_per_rule, blacks.size, whites.size),
                     color = Sh.Dim,
                     fontSize = 11.sp,
                 )
             }
-            GlassPrimaryButton("+ 添加") { onOpenAdd() }
+            GlassPrimaryButton(msg(R.string.records_add)) { onOpenAdd() }
         }
         Spacer(Modifier.height(10.dp))
         if (rules.isEmpty()) {
             Text(
-                "暂无自定义规则。点击右上角「+ 添加」，可只填 IP、端口、MAC 前缀或名称关键词中的任意一项。",
+                msg(R.string.records_no_rules_yet_tap_add_and),
                 color = Sh.Dim,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
@@ -231,7 +235,7 @@ private fun RulesSubView(
                             .padding(12.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            SeverityBadge(sev, if (isBlack) "重点关注" else "自己设备")
+                            SeverityBadge(sev, if (isBlack) msg(R.string.common_watch) else msg(R.string.records_my_devices))
                             Spacer(Modifier.width(8.dp))
                             Text(r.name, color = Sh.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         }
@@ -239,8 +243,8 @@ private fun RulesSubView(
                         Text(r.summaryFields(), color = Sh.Dim, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButtonPlain(if (isBlack) "改为自己设备" else "改为重点关注") { onFlipRule(r.id) }
-                            TextButtonPlain("删除") { onDeleteRule(r.id) }
+                            TextButtonPlain(if (isBlack) msg(R.string.records_move_to_mine) else msg(R.string.records_move_to_watchlist)) { onFlipRule(r.id) }
+                            TextButtonPlain(msg(R.string.records_delete)) { onDeleteRule(r.id) }
                         }
                     }
                 }
@@ -252,16 +256,16 @@ private fun RulesSubView(
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("已收录指纹定向快扫", color = Sh.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(msg(R.string.records_quick_scan_for_known_signatures), color = Sh.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(3.dp))
-                Text("快扫会主动探测同网设备，仅限自有或经管理员授权的网络。", color = Sh.Dim, fontSize = 11.sp)
+                Text(msg(R.string.quick_scan_warning), color = Sh.Dim, fontSize = 11.sp)
                 StatusPill(sweep.running, sweep.statusText)
             }
             Spacer(Modifier.width(8.dp))
             if (sweep.running) {
-                GlassSecondaryButton("停止") { onStopSweep() }
+                GlassSecondaryButton(msg(R.string.module_stop)) { onStopSweep() }
             } else {
-                GlassPrimaryButton("开始快扫") { onStartSweep() }
+                GlassPrimaryButton(msg(R.string.records_quick_scan)) { onStartSweep() }
             }
         }
         if (sweep.channelNotes.isNotEmpty()) {
@@ -291,12 +295,12 @@ private fun RulesSubView(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            TextButtonPlain("清空本次快扫结果") { onClearSweep() }
+            TextButtonPlain(msg(R.string.records_clear_scan_results)) { onClearSweep() }
         }
     }
 
     // 3) 内置指纹库速查（折叠态，保持清爽）
-    val vendorGroups = remember { OuiData.OUI.values.groupBy { it.vendor }.entries.sortedByDescending { it.value.first().confidence } }
+    val vendorGroups = remember(AppText.current) { OuiData.OUI.values.groupBy { it.vendor }.entries.sortedByDescending { it.value.first().confidence } }
     var query by remember { mutableStateOf("") }
     SectionCard {
         Row(
@@ -304,18 +308,18 @@ private fun RulesSubView(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("已收录内置指纹库", color = Sh.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(msg(R.string.records_built_in_signatures), color = Sh.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Text(
-                    "OUI ${OuiData.OUI.size} · 热点 ${OuiData.SSID_RULES.size} · 端口 ${OuiData.PORTS.size} · Banner ${OuiData.BANNER_RULES.size}",
+                    msg(R.string.records_oui_wi_fi_ports_banners, OuiData.OUI.size, OuiData.SSID_RULES.size, OuiData.PORTS.size, OuiData.BANNER_RULES.size),
                     color = Sh.Dim,
                     fontSize = 10.sp,
                 )
             }
-            Text(if (showCatalog) "收起" else "查看 / 检索", color = Sh.Dim, fontSize = 11.sp)
+            Text(if (showCatalog) msg(R.string.home_collapse) else msg(R.string.records_browse), color = Sh.Dim, fontSize = 11.sp)
         }
         if (showCatalog) {
             Spacer(Modifier.height(10.dp))
-            RuleInput(label = "搜索关键词", value = query, placeholder = "如：A9 / 32108 / 海康 / V380") { query = it }
+            RuleInput(label = msg(R.string.records_search), value = query, placeholder = msg(R.string.records_e_g_a9_hikvision_or_v380)) { query = it }
             val q = query.trim()
             val matchPorts = OuiData.PORTS.values.filter {
                 q.isEmpty() || it.port.toString().contains(q) || it.label.contains(q, true)
@@ -326,19 +330,19 @@ private fun RulesSubView(
             val matchVendors = vendorGroups.filter { (v, list) ->
                 q.isEmpty() || v.contains(q, true) || list.any { it.prefix.contains(q, true) }
             }
-            CatalogSection("端口与私有协议（${matchPorts.size}）") {
+            CatalogSection(msg(R.string.records_ports_and_protocols, matchPorts.size)) {
                 matchPorts.forEach { p ->
                     Text("· ${p.proto.uppercase()} ${p.port}  ${p.label}", color = Sh.Dim, fontSize = 10.sp, lineHeight = 14.sp)
                 }
             }
-            CatalogSection("摄像头热点规则（${matchSsid.size}）") {
+            CatalogSection(msg(R.string.records_wi_fi_name_patterns, matchSsid.size)) {
                 matchSsid.take(18).forEach { r ->
                     Text("· ${r.label}  /${r.pattern.pattern}/", color = Sh.Dim, fontSize = 10.sp, lineHeight = 14.sp)
                 }
             }
-            CatalogSection("厂商 OUI 前缀（${matchVendors.size} 家）") {
+            CatalogSection(msg(R.string.records_mac_prefixes_by_vendor, matchVendors.size)) {
                 matchVendors.take(18).forEach { (v, list) ->
-                    Text("· $v（${list.size} 个，例 ${list.first().prefix}）", color = Sh.Dim, fontSize = 10.sp, lineHeight = 14.sp)
+                    Text(msg(R.string.records_prefixes_e_g, v, list.size, list.first().prefix), color = Sh.Dim, fontSize = 10.sp, lineHeight = 14.sp)
                 }
             }
         }
@@ -357,28 +361,28 @@ private fun ReportsSubView(
     onRequestClearAll: () -> Unit,
 ) {
     SectionCard(
-        title = "生成本次排查报告",
-        subtitle = "包含风险评估、全部证据、未覆盖盲区声明与黑白名单统计，方便留证或发他人复核",
+        title = msg(R.string.records_create_a_scan_report),
+        subtitle = msg(R.string.records_include_the_assessment_findings_limits_and),
     ) {
         ToggleRow(
-            label = "脱敏导出（推荐）",
-            hint = "仅保留结构化摘要，省略设备标识与自由文本",
+            label = msg(R.string.records_redact_details_recommended),
+            hint = msg(R.string.records_keep_a_structured_summary_and_omit),
             checked = sanitize,
             onChange = onSanitize,
         )
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassPrimaryButton("生成 Markdown 报告", modifier = Modifier.weight(1f)) { onSaveReport("md") }
-            GlassSecondaryButton("生成 JSON", modifier = Modifier.weight(0.65f)) { onSaveReport("json") }
+            GlassPrimaryButton(msg(R.string.records_markdown), modifier = Modifier.weight(1f)) { onSaveReport("md") }
+            GlassSecondaryButton(msg(R.string.records_json), modifier = Modifier.weight(0.65f)) { onSaveReport("json") }
         }
     }
 
     SectionCard(
-        title = "已保存报告（${reports.size}）",
-        subtitle = "新版脱敏报告可分享。另存原文件会保留其中已有的信息。",
+        title = msg(R.string.records_saved_reports, reports.size),
+        subtitle = msg(R.string.records_you_can_share_redacted_reports_in),
     ) {
         if (reports.isEmpty()) {
-            Text("暂无历史报告，点击上方按钮即可生成。", color = Sh.Dim, fontSize = 11.sp)
+            Text(msg(R.string.records_no_saved_reports_choose_a_format), color = Sh.Dim, fontSize = 11.sp)
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 reports.forEach { r ->
@@ -402,18 +406,18 @@ private fun ReportsSubView(
                             fontSize = 10.sp,
                         )
                         Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (ReportStore.isShareable(r.fileName)) {
-                                TextButtonPlain("分享") { onShare(r.fileName) }
+                                TextButtonPlain(msg(R.string.records_share)) { onShare(r.fileName) }
                             }
-                            TextButtonPlain(if (ReportStore.isShareable(r.fileName)) "另存到手机" else "另存原文件") { onExportSaf(r.fileName) }
-                            TextButtonPlain("删除") { onDelete(r.fileName) }
+                            TextButtonPlain(if (ReportStore.isShareable(r.fileName)) msg(R.string.records_save_copy) else msg(R.string.records_save_original)) { onExportSaf(r.fileName) }
+                            TextButtonPlain(msg(R.string.records_delete)) { onDelete(r.fileName) }
                         }
                     }
                 }
             }
             Spacer(Modifier.height(10.dp))
-            TextButtonPlain("清空全部报告") { onRequestClearAll() }
+            TextButtonPlain(msg(R.string.clear_all_reports)) { onRequestClearAll() }
         }
     }
 }
@@ -431,28 +435,28 @@ private fun LogsSubView(
 ) {
     var filterModule by remember { mutableStateOf("all") }
     val totalBytes = sessions.sumOf { it.sizeBytes }
-    val modules = listOf("all" to "全部", "sweep" to "快扫", "lan" to "局域网", "wifi" to "Wi-Fi", "ble" to "蓝牙", "ir" to "视觉", "mag" to "磁场", "crash" to "异常")
+    val modules = listOf("all" to msg(R.string.records_all), "sweep" to msg(R.string.records_quick), "lan" to msg(R.string.records_lan), "wifi" to "Wi-Fi", "ble" to msg(R.string.tracker_bluetooth), "ir" to msg(R.string.records_camera), "mag" to msg(R.string.common_magnetic), "crash" to msg(R.string.records_crashes))
 
     SectionCard(
-        title = "全局运行日志",
-        subtitle = "默认全保留（20 MB 自动上限保护）· 当前 ${sessions.size} 个会话，共 ${formatSize(totalBytes)}",
+        title = msg(R.string.records_app_logs),
+        subtitle = msg(R.string.records_up_to_mb_stored_locally_sessions, sessions.size, formatSize(totalBytes)),
     ) {
         ToggleRow(
-            label = "导出时自动脱敏",
-            hint = "仅保留时间、日志级别和模块，省略原始消息",
+            label = msg(R.string.records_redact_on_export),
+            hint = msg(R.string.records_keep_only_timestamps_log_levels_and),
             checked = sanitize,
             onChange = onSanitize,
         )
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassPrimaryButton("分享日志", modifier = Modifier.weight(1f)) { onShareLogs() }
-            GlassSecondaryButton("另存为文件", modifier = Modifier.weight(1f)) { onExportSaf() }
+            GlassPrimaryButton(msg(R.string.records_share_logs), modifier = Modifier.weight(1f)) { onShareLogs() }
+            GlassSecondaryButton(msg(R.string.records_save_to_file), modifier = Modifier.weight(1f)) { onExportSaf() }
         }
         Spacer(Modifier.height(8.dp))
-        TextButtonPlain("清空全部日志") { onRequestClearAll() }
+        TextButtonPlain(msg(R.string.records_clear_logs)) { onRequestClearAll() }
     }
 
-    SectionCard(title = "实时日志流（最新 ${entries.size} 条）") {
+    SectionCard(title = msg(R.string.records_live_log_latest, entries.size)) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(modules) { (id, label) ->
                 val on = filterModule == id
@@ -472,7 +476,7 @@ private fun LogsSubView(
         Spacer(Modifier.height(8.dp))
         val shown = if (filterModule == "all") entries.take(60) else entries.filter { it.module == filterModule }.take(60)
         if (shown.isEmpty()) {
-            Text("当前筛选下暂无日志记录。", color = Sh.Dim, fontSize = 11.sp)
+            Text(msg(R.string.records_no_entries_match_these_filters), color = Sh.Dim, fontSize = 11.sp)
         } else {
             Column(
                 Modifier
@@ -501,7 +505,7 @@ private fun LogsSubView(
     }
 
     if (sessions.isNotEmpty()) {
-        SectionCard(title = "按会话管理（${sessions.size}）") {
+        SectionCard(title = msg(R.string.records_sessions, sessions.size)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 sessions.forEach { s ->
                     Row(
@@ -515,14 +519,14 @@ private fun LogsSubView(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                s.fileName + if (s.active) "（本次）" else "",
+                                s.fileName + if (s.active) msg(R.string.records_current) else "",
                                 color = Sh.Text,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                             )
                             Text(formatSize(s.sizeBytes), color = Sh.Dim, fontSize = 10.sp)
                         }
-                        TextButtonPlain(if (s.active) "清空" else "删除") { onDeleteSession(s.fileName) }
+                        TextButtonPlain(if (s.active) msg(R.string.records_clear) else msg(R.string.records_delete)) { onDeleteSession(s.fileName) }
                     }
                 }
             }
@@ -547,14 +551,14 @@ private fun AddRuleDialog(
         onDismissRequest = onDismiss,
         containerColor = Sh.Surface,
         shape = GlassCardShape,
-        title = { Text("添加自定义名单", color = Sh.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+        title = { Text(msg(R.string.records_add_a_rule), color = Sh.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("只需填写 IP、端口、MAC(或前缀)、关键词中的任意一项，其余留白。", color = Sh.Dim, fontSize = 11.sp)
+                Text(msg(R.string.records_enter_at_least_one_field_you), color = Sh.Dim, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
-                        RuleListType.WHITELIST to "自己设备（白）",
-                        RuleListType.BLACKLIST to "重点关注（黑）",
+                        RuleListType.WHITELIST to msg(R.string.rule_type_mine),
+                        RuleListType.BLACKLIST to msg(R.string.records_watchlist),
                     ).forEach { (t, label) ->
                         val on = listType == t
                         val bg = when {
@@ -580,13 +584,13 @@ private fun AddRuleDialog(
                         }
                     }
                 }
-                RuleInput("自定义名称（留空自动命名）", name, "示例设备") { name = it }
+                RuleInput(msg(R.string.records_name_optional), name, msg(R.string.records_example_device)) { name = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RuleInput("IP（可选）", ip, "192.0.2.10", Modifier.weight(1.3f)) { ip = it }
-                    RuleInput("端口（可选）", port, "49152", Modifier.weight(0.9f)) { port = it }
+                    RuleInput(msg(R.string.records_ip_address_optional), ip, "192.0.2.10", Modifier.weight(1.3f)) { ip = it }
+                    RuleInput(msg(R.string.records_port_optional), port, "49152", Modifier.weight(0.9f)) { port = it }
                 }
-                RuleInput("MAC 或前 3 字节前缀（可选）", mac, "02:00:00") { mac = it }
-                RuleInput("名称 / 热点关键词（可选）", keyword, "EXAMPLE") { keyword = it }
+                RuleInput(msg(R.string.records_mac_address_or_byte_prefix_optional), mac, "02:00:00") { mac = it }
+                RuleInput(msg(R.string.records_name_or_wi_fi_keyword_optional), keyword, "EXAMPLE") { keyword = it }
                 err?.let { Text(it, color = Sh.of(Severity.HIGH), fontSize = 11.sp) }
             }
         },
@@ -597,11 +601,11 @@ private fun AddRuleDialog(
                     is CustomRulesEngine.CreateResult.Err -> err = res.message
                 }
             }) {
-                Text("保存", color = Sh.Accent, fontWeight = FontWeight.SemiBold)
+                Text(msg(R.string.records_save), color = Sh.Accent, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消", color = Sh.Dim) }
+            TextButton(onClick = onDismiss) { Text(msg(R.string.records_cancel), color = Sh.Dim) }
         },
     )
 }
@@ -630,12 +634,12 @@ private fun SweepItemGlassCard(
         Text(item.title, color = Sh.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Text(item.subtitle, color = Sh.Dim, fontSize = 10.sp)
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (item.evidence.isNotEmpty()) {
-                TextButtonPlain(if (expanded) "收起" else "详情（${item.evidence.size}）") { expanded = !expanded }
+                TextButtonPlain(if (expanded) msg(R.string.home_collapse) else msg(R.string.common_details, item.evidence.size)) { expanded = !expanded }
             }
-            if (!item.whitelisted) TextButtonPlain("标为自己设备") { onQuickRule(RuleListType.WHITELIST) }
-            if (!item.blacklisted) TextButtonPlain("重点关注") { onQuickRule(RuleListType.BLACKLIST) }
+            if (!item.whitelisted) TextButtonPlain(msg(R.string.common_mark_as_mine)) { onQuickRule(RuleListType.WHITELIST) }
+            if (!item.blacklisted) TextButtonPlain(msg(R.string.common_watch)) { onQuickRule(RuleListType.BLACKLIST) }
         }
         if (expanded) {
             Spacer(Modifier.height(6.dp))

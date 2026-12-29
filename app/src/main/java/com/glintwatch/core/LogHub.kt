@@ -2,6 +2,8 @@ package com.glintwatch.core
 
 import android.content.Context
 import android.util.Log
+import com.glintwatch.R
+import com.glintwatch.i18n.msg
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,7 +81,7 @@ class LogHub(
     /** 崩溃钩子专用：有限等待 flush 落盘，防止进程退出前丢最后一条崩溃日志 */
     fun flushCrash(threadName: String, t: Throwable) {
         val stack = t.stackTraceToString().lines().take(12).joinToString(" <- ") { it.trim() }
-        append(LogLevel.ERROR, "crash", "未捕获异常 thread=$threadName $stack")
+        append(LogLevel.ERROR, "crash", msg(R.string.log_uncaught_exception_on_thread, threadName, stack))
         runCatching {
             io.submit { }.get(400, TimeUnit.MILLISECONDS)
         }
@@ -105,7 +107,7 @@ class LogHub(
             .sortedBy { it.lastModified() }
         return buildString {
             files.forEachIndexed { index, file ->
-                val title = if (sanitize) "会话 ${index + 1}" else file.name
+                val title = if (sanitize) msg(R.string.log_session, index + 1) else file.name
                 appendLine("=== $title ===")
                 if (sanitize) {
                     append(redactedLog(file))
@@ -124,7 +126,7 @@ class LogHub(
             val match = LOG_HEADER.find(line)
             if (match != null) {
                 val module = match.groupValues[3].takeIf { it in LOG_MODULES } ?: "other"
-                appendLine("[${match.groupValues[1]}] [${match.groupValues[2]}] [$module] [已脱敏]")
+                appendLine(msg(R.string.log_redacted, match.groupValues[1], match.groupValues[2], module))
             }
         }
     }
@@ -135,7 +137,7 @@ class LogHub(
         val content = exportAllText(sanitize)
         val out = File.createTempFile(fileName.removeSuffix(".txt").padEnd(3, '-') + "-", ".txt", outDir)
         try {
-            out.writeText(content.ifBlank { "(暂无日志记录)\n" }, Charsets.UTF_8)
+            out.writeText(content.ifBlank { msg(R.string.log_no_log_entries_n) }, Charsets.UTF_8)
         } catch (error: java.io.IOException) {
             out.delete()
             throw error

@@ -1,5 +1,9 @@
 package com.glintwatch.core
 
+import com.glintwatch.R
+import com.glintwatch.i18n.Localized
+import com.glintwatch.i18n.Strings
+
 /**
  * 设备指纹与来源标记。MAC 前缀仅使用 IEEE MA-L 的 24 位登记段，共享的细分地址段不按前三字节匹配。
  * 通用芯片和社区命名规则的权重较低。厂商归属、协议和服务响应供现场复核。
@@ -15,9 +19,8 @@ object OuiData {
 
     data class CompanyId(val name: String, val severity: Severity, val confidence: Int)
 
-    private const val SRC_OUI = "IEEE OUI 注册表 MA-L（全量核验）"
-    private const val SRC_DOC = "厂商文档/官方规范确认"
-    private const val SRC_COMMUNITY = "社区经验规则（未获厂商文档确认）"
+    private val Strings.SRC_OUI get() = msg(R.string.signature_ieee_ma_l_oui_registry_verified)
+    private val Strings.SRC_DOC get() = msg(R.string.signature_vendor_documentation_or_official_specification)
 
     // MAC OUI（MA-L）
 
@@ -66,222 +69,233 @@ object OuiData {
         prefix to OuiEntry(prefix, vendor, kind, conf, src)
 
     /** 把逗号/竖线分隔的前缀串展开成表项 */
-    private fun bulk(prefixes: String, vendor: String, kind: DeviceKind, conf: Int, src: String = SRC_OUI) =
+    private fun Strings.bulk(prefixes: String, vendor: String, kind: DeviceKind, conf: Int, src: String = SRC_OUI) =
         prefixes.split(',', '|').map { it.trim() }.filter { it.isNotEmpty() }
             .map { oui(it, vendor, kind, conf, src) }
 
     /** 前缀重复时，后加入的条目覆盖前一条，因此通用模组排在专用设备厂商之前。 */
-    val OUI: Map<String, OuiEntry> = listOf(
-        bulk(V_ESP, "Espressif 乐鑫 ESP32/ESP8266（360 个 OUI，非摄像头产品极多）", DeviceKind.IOT_CAM_CHIP, 34),
-        bulk(V_BEKEN, "Beken 博通集成 BK7252/BK7231（A9 针孔与涂鸦系常用模组，非摄像头也用）", DeviceKind.IOT_CAM_CHIP, 36),
-        bulk(V_TPLINK, "TP-Link（含 Tapo 摄像头，与路由器无法用 OUI 区分）", DeviceKind.IOT_DEVICE, 20),
-        bulk(V_XIAOMI, "Xiaomi 小米生态（手机/路由/摄像机共用）", DeviceKind.IOT_DEVICE, 16),
-        bulk(V_SOC, "摄像头 SoC 主控（仅线索，非摄像头产品也用）", DeviceKind.IOT_CAM_CHIP, 40),
-        bulk(V_TUYA, "Tuya 涂鸦 / Smart Life 白牌（智能家居，含廉价摄像头）", DeviceKind.SMART_CAM, 58),
-        bulk(V_QIHOO_IOT, "360 智能硬件（摄像机/门铃/扫地机等，非全是摄像头）", DeviceKind.SMART_CAM, 52),
-        bulk(V_MILESIGHT, "Milesight 星纵物联（摄像机 + LoRaWAN 传感器）", DeviceKind.SMART_CAM, 50),
-        bulk(V_HIK, "Hikvision 海康威视", DeviceKind.CAMERA, 88),
-        bulk(V_EZVIZ, "EZVIZ 萤石（海康消费品牌）", DeviceKind.SMART_CAM, 86),
-        bulk(V_DAHUA, "Dahua 大华（含浙江大华智联）", DeviceKind.CAMERA, 88),
-        bulk(V_IMOU, "Imou 乐橙（登记名 Hangzhou Huacheng Network）", DeviceKind.SMART_CAM, 84),
-        bulk(V_UNV, "Uniview 宇视", DeviceKind.CAMERA, 84),
-        bulk(V_AXIS, "Axis Communications", DeviceKind.CAMERA, 86),
-        bulk(V_BOSCH, "Bosch Security Systems（安防，非汽车电子）", DeviceKind.CAMERA, 84),
-        bulk(V_HANWHA, "Hanwha / Samsung Techwin (Wisenet)", DeviceKind.CAMERA, 82),
-        bulk(V_REOLINK, "Reolink", DeviceKind.SMART_CAM, 84),
-        bulk(V_AMCREST, "Amcrest（大华代工）", DeviceKind.SMART_CAM, 80),
-        bulk(V_WYZE, "Wyze Labs", DeviceKind.SMART_CAM, 82),
-        bulk(V_RING, "Ring (Amazon)", DeviceKind.SMART_CAM, 80),
-        bulk(V_BLINK, "Blink (Amazon)", DeviceKind.SMART_CAM, 80),
-        bulk(V_ARLO, "Arlo Technologies", DeviceKind.SMART_CAM, 80),
-        bulk(V_NEST, "Nest Labs", DeviceKind.SMART_CAM, 74),
-        bulk(V_IMILAB, "Imilab 创米（米家/小白摄像机）", DeviceKind.SMART_CAM, 82),
-        bulk(V_HUALAI, "HuaLai 天津华来（小方/大方/Wyze 摄像机 ODM）", DeviceKind.SMART_CAM, 78),
-        bulk(V_XIAOYI, "小蚁 Shanghai Xiaoyi（小蚁摄像机）", DeviceKind.SMART_CAM, 78),
-        bulk(V_TVT, "TVT 同为数码（安防监控）", DeviceKind.CAMERA, 84),
-        bulk(V_TIANDY, "Tiandy 天地伟业", DeviceKind.CAMERA, 84),
-        bulk(V_JOVISION, "Jovision 中维世纪", DeviceKind.CAMERA, 82),
-        bulk(V_SUNELL, "Sunell 景阳", DeviceKind.CAMERA, 82),
-        bulk(V_RAYSHARP, "Zhuhai Raysharp（DVR/NVR 代工）", DeviceKind.NVR_DVR, 80),
-        bulk(V_VIVOTEK, "Vivotek 晶睿", DeviceKind.CAMERA, 84),
-        bulk(V_MOBOTIX, "Mobotix", DeviceKind.CAMERA, 84),
-        bulk(V_LOREX, "Lorex", DeviceKind.CAMERA, 82),
-        bulk(V_SWANN, "Swann", DeviceKind.CAMERA, 82),
-        bulk(V_NANIT, "Nanit 婴儿监视器（带摄像头）", DeviceKind.SMART_CAM, 80),
-    ).flatten().toMap()
+    // Keep the original vendor text for stored keyword rules in either language.
+    internal fun ruleVendor(prefix: String) = vendors.zh[prefix]?.vendor
+    internal fun ruleCompany(id: Int) = companies.zh[id]?.name
+
+    private val vendors = Localized {
+        listOf(
+            bulk(V_ESP, msg(R.string.signature_espressif_esp32_esp8266_ouis_widely_used), DeviceKind.IOT_CAM_CHIP, 34),
+            bulk(V_BEKEN, msg(R.string.signature_beken_bk7252_bk7231_used_by_a9), DeviceKind.IOT_CAM_CHIP, 36),
+            bulk(V_TPLINK, msg(R.string.signature_tp_link_tapo_cameras_and_routers), DeviceKind.IOT_DEVICE, 20),
+            bulk(V_XIAOMI, msg(R.string.signature_xiaomi_phones_routers_and_cameras), DeviceKind.IOT_DEVICE, 16),
+            bulk(V_SOC, msg(R.string.signature_camera_soc_also_used_in_other), DeviceKind.IOT_CAM_CHIP, 40),
+            bulk(V_TUYA, msg(R.string.signature_tuya_smart_life_smart_home_products), DeviceKind.SMART_CAM, 58),
+            bulk(V_QIHOO_IOT, msg(R.string.signature_smart_devices_cameras_doorbells_robot_vacuums), DeviceKind.SMART_CAM, 52),
+            bulk(V_MILESIGHT, msg(R.string.signature_milesight_cameras_and_lorawan_sensors), DeviceKind.SMART_CAM, 50),
+            bulk(V_HIK, msg(R.string.signature_hikvision), DeviceKind.CAMERA, 88),
+            bulk(V_EZVIZ, msg(R.string.signature_ezviz_hikvision_consumer_brand), DeviceKind.SMART_CAM, 86),
+            bulk(V_DAHUA, msg(R.string.signature_dahua_including_zhejiang_dahua_zhilian), DeviceKind.CAMERA, 88),
+            bulk(V_IMOU, msg(R.string.signature_imou_registered_as_hangzhou_huacheng_network), DeviceKind.SMART_CAM, 84),
+            bulk(V_UNV, msg(R.string.signature_uniview), DeviceKind.CAMERA, 84),
+            bulk(V_AXIS, "Axis Communications", DeviceKind.CAMERA, 86),
+            bulk(V_BOSCH, msg(R.string.signature_bosch_security_systems_security_products), DeviceKind.CAMERA, 84),
+            bulk(V_HANWHA, "Hanwha / Samsung Techwin (Wisenet)", DeviceKind.CAMERA, 82),
+            bulk(V_REOLINK, "Reolink", DeviceKind.SMART_CAM, 84),
+            bulk(V_AMCREST, msg(R.string.signature_amcrest_dahua_oem), DeviceKind.SMART_CAM, 80),
+            bulk(V_WYZE, "Wyze Labs", DeviceKind.SMART_CAM, 82),
+            bulk(V_RING, "Ring (Amazon)", DeviceKind.SMART_CAM, 80),
+            bulk(V_BLINK, "Blink (Amazon)", DeviceKind.SMART_CAM, 80),
+            bulk(V_ARLO, "Arlo Technologies", DeviceKind.SMART_CAM, 80),
+            bulk(V_NEST, "Nest Labs", DeviceKind.SMART_CAM, 74),
+            bulk(V_IMILAB, msg(R.string.signature_imilab_mi_home_and_xiaobai_cameras), DeviceKind.SMART_CAM, 82),
+            bulk(V_HUALAI, msg(R.string.signature_hualai_xiaofang_dafang_and_wyze_camera), DeviceKind.SMART_CAM, 78),
+            bulk(V_XIAOYI, msg(R.string.signature_shanghai_xiaoyi_yi_cameras), DeviceKind.SMART_CAM, 78),
+            bulk(V_TVT, msg(R.string.signature_tvt_digital_surveillance), DeviceKind.CAMERA, 84),
+            bulk(V_TIANDY, msg(R.string.signature_tiandy), DeviceKind.CAMERA, 84),
+            bulk(V_JOVISION, msg(R.string.signature_jovision), DeviceKind.CAMERA, 82),
+            bulk(V_SUNELL, msg(R.string.signature_sunell), DeviceKind.CAMERA, 82),
+            bulk(V_RAYSHARP, msg(R.string.signature_zhuhai_raysharp_dvr_nvr_oem), DeviceKind.NVR_DVR, 80),
+            bulk(V_VIVOTEK, msg(R.string.signature_vivotek), DeviceKind.CAMERA, 84),
+            bulk(V_MOBOTIX, "Mobotix", DeviceKind.CAMERA, 84),
+            bulk(V_LOREX, "Lorex", DeviceKind.CAMERA, 82),
+            bulk(V_SWANN, "Swann", DeviceKind.CAMERA, 82),
+            bulk(V_NANIT, msg(R.string.signature_nanit_baby_monitor_with_camera), DeviceKind.SMART_CAM, 80),
+        ).flatten().toMap()
+    }
+    val OUI: Map<String, OuiEntry> by vendors
 
     // AP SSID
 
-    val SSID_RULES: List<NameRule> = listOf(
-        // —— 厂商文档确认过默认热点名的（强证据）
-        NameRule(
-            Regex("^Wlan-[0-9A-Za-z]{4,}", RegexOption.IGNORE_CASE),
-            "Hikvision AP 模式热点 Wlan-<序列号>",
-            Severity.HIGH, 88,
-        ),
-        NameRule(Regex("^Hik-[0-9A-Za-z]{4,}", RegexOption.IGNORE_CASE), "Hikvision AP 模式热点 Hik-<序列号>", Severity.HIGH, 86),
-        NameRule(
-            Regex("^IPCAM-[0-9A-Za-z]{4,}", RegexOption.IGNORE_CASE),
-            "IPCAM-xxxxxx 常见网络摄像机配网热点（单一来源，需现场核实）",
-            Severity.HIGH, 78,
-        ),
-        NameRule(
-            Regex("^GW_IPC", RegexOption.IGNORE_CASE),
-            "GW_IPC 常见网络摄像机配网热点（单一来源，需现场核实）",
-            Severity.HIGH, 76,
-        ),
-        NameRule(
-            Regex("^GW_AP[_-]?[0-9A-Za-z]{4,}", RegexOption.IGNORE_CASE),
-            "Yoosee / Gwelltimes 默认配网热点 GW_AP_xxxxxx（厂商手册确认）",
-            Severity.HIGH, 80,
-        ),
-        // —— 常见廉价针孔/A9/X5 迷你摄像头白牌生态（逆向项目 a9-v720 / A9_PPPP / DEEFRAG/A9 + 厂商手册核验）
-        // 刻意不收过短易撞词前缀（如 AI... / F... / G... / 无 UID 结构的 BAT...）
-        NameRule(
-            Regex("^Nax_[0-9A-Fa-f]{8,16}$", RegexOption.IGNORE_CASE),
-            "V720 / Naxclow（常见 A9 迷你针孔方案）默认热点 Nax_<MAC/ID>",
-            Severity.HIGH, 82,
-        ),
-        NameRule(
-            Regex("^DGO[ABCK][-_]?[0-9A-Za-z]{6,}$", RegexOption.IGNORE_CASE),
-            "HDWifiCamPro / 365Cam（A9 PPPP 针孔方案）默认热点 DGOA/B/C/K",
-            Severity.HIGH, 80,
-        ),
-        NameRule(
-            Regex("^[AB]CCQ[-_]?[0-9A-Za-z-]{6,}$", RegexOption.IGNORE_CASE),
-            "Little Stars / JXLCam（常见迷你针孔方案）默认热点 ACCQ/BCCQ",
-            Severity.HIGH, 80,
-        ),
-        NameRule(
-            Regex("^(FTYC|BATE)[-_]?[0-9]{5,8}[-_]?[A-Za-z]{4,6}$", RegexOption.IGNORE_CASE),
-            "PPPP / iLnkP2P 迷你摄像头 UID 热点（FTYC/BATE 格式）",
-            Severity.HIGH, 78,
-        ),
-        NameRule(
-            Regex("^TUT-[0-9]{5,8}-[A-Za-z]{4,6}$", RegexOption.IGNORE_CASE),
-            "LookCam 迷你摄像头默认 UID 热点 TUT-xxxxxx-xxxxx（厂商手册）",
-            Severity.HIGH, 76,
-        ),
-        NameRule(
-            Regex("^Care-AP[-_]?[0-9A-Za-z]*$", RegexOption.IGNORE_CASE),
-            "CareCam / CareCam Pro 默认热点 Care-AP（厂商手册）",
-            Severity.HIGH, 78,
-        ),
-        NameRule(
-            Regex("^@MC-[0-9A-Za-z]{4,}$", RegexOption.IGNORE_CASE),
-            "O-KAM / O-KAM Pro 摄像头默认热点 @MC-xxxxxx（厂商手册）",
-            Severity.HIGH, 76,
-        ),
-        NameRule(
-            Regex("^IPC_[0-9]{5,10}$", RegexOption.IGNORE_CASE),
-            "SriHome / Sricam 摄像头默认热点 IPC_xxxxxx（厂商手册）",
-            Severity.HIGH, 74,
-        ),
-        NameRule(
-            Regex("^Hisee[0-9A-Za-z]*", RegexOption.IGNORE_CASE),
-            "Hisee 摄像头热点（单一来源，注意没有下划线）",
-            Severity.HIGH, 72,
-        ),
-        NameRule(
-            Regex("^MV[0-9]{6,8}$", RegexOption.IGNORE_CASE),
-            "V380/XiongMai 官方热点 MV########（单一来源）",
-            Severity.HIGH, 74,
-        ),
-        NameRule(
-            Regex("^(TP-LINK_IPC|Tapo_Cam_|Tapo_[0-9A-Fa-f]{4})", RegexOption.IGNORE_CASE),
-            "TP-Link Tapo / IPC 摄像头热点",
-            Severity.HIGH, 84,
-        ),
-        NameRule(
-            Regex("^wyze_(camera|station)", RegexOption.IGNORE_CASE),
-            "Wyze 旅行模式热点 wyze_camera_xxx（单一来源）",
-            Severity.HIGH, 72,
-        ),
-        NameRule(
-            Regex("^(Fosbaby_|C[12]_[0-9A-Za-z]{3,})", RegexOption.IGNORE_CASE),
-            "Foscam 摄像头热点（Foscam FAQ：热点名即型号名）",
-            Severity.MEDIUM, 62,
-        ),
+    val SSID_RULES: List<NameRule> by Localized {
+        listOf(
+            // —— 厂商文档确认过默认热点名的（强证据）
+            NameRule(
+                Regex("^Wlan-[0-9A-Za-z]{4,}", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_hikvision_ap_mode_wlan_serial),
+                Severity.HIGH, 88,
+            ),
+            NameRule(Regex("^Hik-[0-9A-Za-z]{4,}", RegexOption.IGNORE_CASE), msg(R.string.signature_hikvision_ap_mode_hik_serial), Severity.HIGH, 86),
+            NameRule(
+                Regex("^IPCAM-[0-9A-Za-z]{4,}", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_ipcam_xxxxxx_camera_setup_network_single),
+                Severity.HIGH, 78,
+            ),
+            NameRule(
+                Regex("^GW_IPC", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_gw_ipc_camera_setup_network_single),
+                Severity.HIGH, 76,
+            ),
+            NameRule(
+                Regex("^GW_AP[_-]?[0-9A-Za-z]{4,}", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_yoosee_gwelltimes_gw_ap_xxxxxx_setup),
+                Severity.HIGH, 80,
+            ),
+            // —— 常见廉价针孔/A9/X5 迷你摄像头白牌生态（逆向项目 a9-v720 / A9_PPPP / DEEFRAG/A9 + 厂商手册核验）
+            // 刻意不收过短易撞词前缀（如 AI... / F... / G... / 无 UID 结构的 BAT...）
+            NameRule(
+                Regex("^Nax_[0-9A-Fa-f]{8,16}$", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_v720_naxclow_nax_mac_id_network),
+                Severity.HIGH, 82,
+            ),
+            NameRule(
+                Regex("^DGO[ABCK][-_]?[0-9A-Za-z]{6,}$", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_hdwificampro_cam_dgoa_b_c_k),
+                Severity.HIGH, 80,
+            ),
+            NameRule(
+                Regex("^[AB]CCQ[-_]?[0-9A-Za-z-]{6,}$", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_little_stars_jxlcam_accq_bccq_network),
+                Severity.HIGH, 80,
+            ),
+            NameRule(
+                Regex("^(FTYC|BATE)[-_]?[0-9]{5,8}[-_]?[A-Za-z]{4,6}$", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_pppp_ilnkp2_p_mini_camera_uid),
+                Severity.HIGH, 78,
+            ),
+            NameRule(
+                Regex("^TUT-[0-9]{5,8}-[A-Za-z]{4,6}$", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_lookcam_tut_xxxxxx_xxxxx_mini_camera),
+                Severity.HIGH, 76,
+            ),
+            NameRule(
+                Regex("^Care-AP[-_]?[0-9A-Za-z]*$", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_carecam_carecam_pro_care_ap_network),
+                Severity.HIGH, 78,
+            ),
+            NameRule(
+                Regex("^@MC-[0-9A-Za-z]{4,}$", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_o_kam_o_kam_pro_mc),
+                Severity.HIGH, 76,
+            ),
+            NameRule(
+                Regex("^IPC_[0-9]{5,10}$", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_srihome_sricam_ipc_xxxxxx_camera_network),
+                Severity.HIGH, 74,
+            ),
+            NameRule(
+                Regex("^Hisee[0-9A-Za-z]*", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_hisee_camera_network_single_source_no),
+                Severity.HIGH, 72,
+            ),
+            NameRule(
+                Regex("^MV[0-9]{6,8}$", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_v380_xiongmai_mv_network_single_source),
+                Severity.HIGH, 74,
+            ),
+            NameRule(
+                Regex("^(TP-LINK_IPC|Tapo_Cam_|Tapo_[0-9A-Fa-f]{4})", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_tp_link_tapo_ipc_camera_network),
+                Severity.HIGH, 84,
+            ),
+            NameRule(
+                Regex("^wyze_(camera|station)", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_wyze_travel_mode_wyze_camera_xxx),
+                Severity.HIGH, 72,
+            ),
+            NameRule(
+                Regex("^(Fosbaby_|C[12]_[0-9A-Za-z]{3,})", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_foscam_camera_network_model_name_per),
+                Severity.MEDIUM, 62,
+            ),
 
-        // —— 名称里直接带品牌/敏感词：与"默认热点"无关，命中就是强证据
-        NameRule(
-            Regex("hikvision|ezviz|dahua|imou|uniview|reolink|foscam|amcrest|wisenet|hanwha|tapo|wyze|axis", RegexOption.IGNORE_CASE),
-            "SSID 中直接出现安防品牌名",
-            Severity.HIGH, 86,
-        ),
-        NameRule(
-            Regex("wificam|wifi_cam|wifi-cam|minicam|mini_cam|spycam|spy_cam|hidden_?cam|pinhole", RegexOption.IGNORE_CASE),
-            "SSID 含隐蔽/迷你摄像头常见词",
-            Severity.HIGH, 88,
-        ),
-        NameRule(
-            Regex("lookcam|jxlcam|hdwificam|littlestars|v720|yoosee|srihome|carecam|icam365", RegexOption.IGNORE_CASE),
-            "SSID 中出现常见白牌/迷你摄像头生态名",
-            Severity.HIGH, 82,
-        ),
-        NameRule(
-            Regex("^(MEARI|CloudEdge|CLOUDCAM)[-_][0-9A-Za-z]{4,}", RegexOption.IGNORE_CASE),
-            "Meari / CloudEdge / iCam365 配网热点（厂商手册/社区核验）",
-            Severity.MEDIUM, 62,
-        ),
+            // —— 名称里直接带品牌/敏感词：与"默认热点"无关，命中就是强证据
+            NameRule(
+                Regex("hikvision|ezviz|dahua|imou|uniview|reolink|foscam|amcrest|wisenet|hanwha|tapo|wyze|axis", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_security_brand_in_ssid),
+                Severity.HIGH, 86,
+            ),
+            NameRule(
+                Regex("wificam|wifi_cam|wifi-cam|minicam|mini_cam|spycam|spy_cam|hidden_?cam|pinhole", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_mini_or_hidden_camera_keyword_in),
+                Severity.HIGH, 88,
+            ),
+            NameRule(
+                Regex("lookcam|jxlcam|hdwificam|littlestars|v720|yoosee|srihome|carecam|icam365", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_generic_or_mini_camera_brand_in),
+                Severity.HIGH, 82,
+            ),
+            NameRule(
+                Regex("^(MEARI|CloudEdge|CLOUDCAM)[-_][0-9A-Za-z]{4,}", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_meari_cloudedge_icam365_setup_network_manuals),
+                Severity.MEDIUM, 62,
+            ),
 
-        // —— 社区经验规则：保留但降级并明确标注
-        NameRule(
-            Regex("^IPCAM", RegexOption.IGNORE_CASE),
-            "IPCAM 前缀（下划线形式未经厂商确认，属社区命名）",
-            Severity.MEDIUM, 48,
-        ),
-        NameRule(
-            Regex("^(V380|MV)", RegexOption.IGNORE_CASE),
-            "V380 系列命名（V380_xxxx 形式为社区经验）",
-            Severity.LOW, 40,
-        ),
-        NameRule(Regex("^(XM[-_]|XMEYE)", RegexOption.IGNORE_CASE), "雄迈 XMeye 式命名（社区经验）", Severity.LOW, 42),
-        NameRule(Regex("^(DVR|NVR|XVR)[-_]", RegexOption.IGNORE_CASE), "录像机式命名（社区经验）", Severity.MEDIUM, 50),
-        NameRule(Regex("P2PCAM|NETCAM|YCC365", RegexOption.IGNORE_CASE), "P2P 摄像头式命名（社区经验）", Severity.MEDIUM, 55),
-        NameRule(Regex("^(HD|SD|FHD)[-_]?IPC", RegexOption.IGNORE_CASE), "IPC 模组式命名（社区经验）", Severity.MEDIUM, 52),
-        NameRule(Regex("(CAMERA|CAM)[-_][0-9A-Fa-f]{4}", RegexOption.IGNORE_CASE), "CAM-XXXX 式命名（社区经验）", Severity.MEDIUM, 46),
-        NameRule(Regex("^(CAR[-_]?DVR|DASHCAM)", RegexOption.IGNORE_CASE), "行车记录仪热点（社区经验）", Severity.MEDIUM, 45),
+            // —— 社区经验规则：保留但降级并明确标注
+            NameRule(
+                Regex("^IPCAM", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_ipcam_prefix_with_underscore_community_pattern),
+                Severity.MEDIUM, 48,
+            ),
+            NameRule(
+                Regex("^(V380|MV)", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_v380_xxxx_name_community_pattern),
+                Severity.LOW, 40,
+            ),
+            NameRule(Regex("^(XM[-_]|XMEYE)", RegexOption.IGNORE_CASE), msg(R.string.signature_xiongmai_xmeye_name_community_pattern), Severity.LOW, 42),
+            NameRule(Regex("^(DVR|NVR|XVR)[-_]", RegexOption.IGNORE_CASE), msg(R.string.signature_recorder_name_community_pattern), Severity.MEDIUM, 50),
+            NameRule(Regex("P2PCAM|NETCAM|YCC365", RegexOption.IGNORE_CASE), msg(R.string.signature_p2_p_camera_name_community_pattern), Severity.MEDIUM, 55),
+            NameRule(Regex("^(HD|SD|FHD)[-_]?IPC", RegexOption.IGNORE_CASE), msg(R.string.signature_ipc_module_name_community_pattern), Severity.MEDIUM, 52),
+            NameRule(Regex("(CAMERA|CAM)[-_][0-9A-Fa-f]{4}", RegexOption.IGNORE_CASE), msg(R.string.signature_cam_xxxx_name_community_pattern), Severity.MEDIUM, 46),
+            NameRule(Regex("^(CAR[-_]?DVR|DASHCAM)", RegexOption.IGNORE_CASE), msg(R.string.signature_dashcam_network_community_pattern), Severity.MEDIUM, 45),
 
-        // —— 智能家居：涂鸦的默认热点名是厂商文档确认的，但涂鸦不等于摄像头
-        NameRule(
-            Regex("^(SmartLife|TuyaSmart)", RegexOption.IGNORE_CASE),
-            "Tuya 官方默认热点 SmartLife-XXXX / TuyaSmart（涂鸦≠摄像头）",
-            Severity.MEDIUM, 44,
-        ),
-        NameRule(Regex("^(Sonoff|Tuya)", RegexOption.IGNORE_CASE), "智能家居默认热点（社区经验）", Severity.LOW, 20),
-        NameRule(Regex("^ESP[-_]?(32|8266)", RegexOption.IGNORE_CASE), "ESP DIY 命名（ESP 官方无默认 SSID，纯社区约定）", Severity.LOW, 22),
-        NameRule(Regex("(Mi|Xiaomi|Mijia|Redmi)[-_].*(cam|ipc)", RegexOption.IGNORE_CASE), "小米生态摄像头式命名（社区经验）", Severity.MEDIUM, 50),
-        NameRule(Regex("(360|xiaoyi|yi)[-_]?(cam|home|ipc)", RegexOption.IGNORE_CASE), "消费级摄像头式命名（社区经验）", Severity.MEDIUM, 45),
-    )
+            // —— 智能家居：涂鸦的默认热点名是厂商文档确认的，但涂鸦不等于摄像头
+            NameRule(
+                Regex("^(SmartLife|TuyaSmart)", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_tuya_smartlife_xxxx_tuyasmart_setup_network),
+                Severity.MEDIUM, 44,
+            ),
+            NameRule(Regex("^(Sonoff|Tuya)", RegexOption.IGNORE_CASE), msg(R.string.signature_smart_home_network_community_pattern), Severity.LOW, 20),
+            NameRule(Regex("^ESP[-_]?(32|8266)", RegexOption.IGNORE_CASE), msg(R.string.signature_esp_diy_name_community_convention_no), Severity.LOW, 22),
+            NameRule(Regex("(Mi|Xiaomi|Mijia|Redmi)[-_].*(cam|ipc)", RegexOption.IGNORE_CASE), msg(R.string.signature_xiaomi_ecosystem_camera_name_community_pattern), Severity.MEDIUM, 50),
+            NameRule(Regex("(360|xiaoyi|yi)[-_]?(cam|home|ipc)", RegexOption.IGNORE_CASE), msg(R.string.signature_consumer_camera_name_community_pattern), Severity.MEDIUM, 45),
+        )
+    }
 
     // BLE 广播名
 
-    val BLE_NAME_RULES: List<NameRule> = listOf(
-        NameRule(Regex("v380", RegexOption.IGNORE_CASE), "V380 摄像头", Severity.HIGH, 84),
-        NameRule(
-            Regex("hikvision|ezviz|dahua|imou|uniview|reolink|foscam|amcrest|tapo|wyze|wisenet", RegexOption.IGNORE_CASE),
-            "安防品牌设备名",
-            Severity.HIGH, 86,
-        ),
-        NameRule(Regex("ipcam|ip_cam|ip-cam|p2pcam|netcam", RegexOption.IGNORE_CASE), "IP 摄像头命名", Severity.HIGH, 78),
-        NameRule(Regex("xmeye|xiongmai|gwelltimes|hisee|gw_ipc", RegexOption.IGNORE_CASE), "低成本摄像头方案命名", Severity.HIGH, 76),
-        NameRule(
-            Regex("lookcam|jxlcam|hdwificam|littlestars|v720|yoosee|srihome|carecam|cloudedge|meari|icam365", RegexOption.IGNORE_CASE),
-            "常见白牌/迷你摄像头生态名",
-            Severity.HIGH, 82,
-        ),
-        NameRule(
-            Regex("^(DGO[ABCK]|[AB]CCQ|Nax_|GW_AP|Care-AP|@MC-)", RegexOption.IGNORE_CASE),
-            "常见迷你摄像头配网广播前缀",
-            Severity.HIGH, 78,
-        ),
-        NameRule(Regex("(mini|micro|spy|hidden)[-_]?cam", RegexOption.IGNORE_CASE), "迷你/隐蔽摄像头命名", Severity.HIGH, 88),
-        NameRule(Regex("^(DVR|NVR)[-_]", RegexOption.IGNORE_CASE), "录像机命名", Severity.HIGH, 70),
-        NameRule(Regex("camera|cam[-_]", RegexOption.IGNORE_CASE), "名称含 camera/cam", Severity.MEDIUM, 52),
-        NameRule(Regex("smartlife|tuya", RegexOption.IGNORE_CASE), "涂鸦智能设备", Severity.MEDIUM, 42),
-        NameRule(Regex("^ESP", RegexOption.IGNORE_CASE), "ESP 模组广播名（DIY 约定）", Severity.LOW, 24),
-    )
+    val BLE_NAME_RULES: List<NameRule> by Localized {
+        listOf(
+            NameRule(Regex("v380", RegexOption.IGNORE_CASE), msg(R.string.signature_v380_camera), Severity.HIGH, 84),
+            NameRule(
+                Regex("hikvision|ezviz|dahua|imou|uniview|reolink|foscam|amcrest|tapo|wyze|wisenet", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_security_brand_device_name),
+                Severity.HIGH, 86,
+            ),
+            NameRule(Regex("ipcam|ip_cam|ip-cam|p2pcam|netcam", RegexOption.IGNORE_CASE), msg(R.string.signature_ip_camera_name), Severity.HIGH, 78),
+            NameRule(Regex("xmeye|xiongmai|gwelltimes|hisee|gw_ipc", RegexOption.IGNORE_CASE), msg(R.string.signature_low_cost_camera_platform_name), Severity.HIGH, 76),
+            NameRule(
+                Regex("lookcam|jxlcam|hdwificam|littlestars|v720|yoosee|srihome|carecam|cloudedge|meari|icam365", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_generic_or_mini_camera_brand),
+                Severity.HIGH, 82,
+            ),
+            NameRule(
+                Regex("^(DGO[ABCK]|[AB]CCQ|Nax_|GW_AP|Care-AP|@MC-)", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_common_mini_camera_setup_prefix),
+                Severity.HIGH, 78,
+            ),
+            NameRule(Regex("(mini|micro|spy|hidden)[-_]?cam", RegexOption.IGNORE_CASE), msg(R.string.signature_mini_or_hidden_camera_name), Severity.HIGH, 88),
+            NameRule(Regex("^(DVR|NVR)[-_]", RegexOption.IGNORE_CASE), msg(R.string.signature_recorder_name), Severity.HIGH, 70),
+            NameRule(Regex("camera|cam[-_]", RegexOption.IGNORE_CASE), msg(R.string.signature_name_contains_camera_or_cam), Severity.MEDIUM, 52),
+            NameRule(Regex("smartlife|tuya", RegexOption.IGNORE_CASE), msg(R.string.signature_tuya_smart_device), Severity.MEDIUM, 42),
+            NameRule(Regex("^ESP", RegexOption.IGNORE_CASE), msg(R.string.signature_esp_module_broadcast_name_diy_convention), Severity.LOW, 24),
+        )
+    }
 
     // HTTP / RTSP 服务端横幅
     //
@@ -289,144 +303,157 @@ object OuiData {
     // 刻意排除了 GoAhead / Boa / thttpd / mini_httpd / nginx 等通用嵌入式服务端作为高置信度规则，
     // 避免在普通路由、打印机或 NAS 上产生高频误报。
 
-    val BANNER_RULES: List<NameRule> = listOf(
-        NameRule(
-            Regex("hikvision-?webs|dnvrs-?webs|dvrdvs-?webs|app-?webs", RegexOption.IGNORE_CASE),
-            "Hikvision 摄像机/NVR HTTP 服务标识",
-            Severity.HIGH, 88,
-        ),
-        NameRule(Regex("""realm="?hikvision""", RegexOption.IGNORE_CASE), "Hikvision HTTP 认证域标识", Severity.HIGH, 86),
-        NameRule(Regex("""dahua\s+rtsp\s+server""", RegexOption.IGNORE_CASE), "Dahua RTSP 服务标识", Severity.HIGH, 86),
-        NameRule(Regex("uc-httpd", RegexOption.IGNORE_CASE), "XiongMai uc-httpd 服务标识", Severity.HIGH, 78),
-        NameRule(Regex("""netwave\s+ip\s+camera""", RegexOption.IGNORE_CASE), "Netwave IP 摄像机服务标识", Severity.HIGH, 76),
-        NameRule(Regex("h264dvr", RegexOption.IGNORE_CASE), "H264DVR 服务端标识", Severity.HIGH, 74),
-        NameRule(Regex("""hipcam\s+realserver""", RegexOption.IGNORE_CASE), "Hipcam RealServer 服务标识", Severity.HIGH, 72),
-        NameRule(Regex("""jaws/1\.0""", RegexOption.IGNORE_CASE), "JAWS/1.0 录像机 Web 服务标识", Severity.HIGH, 72),
-        NameRule(Regex("""vivotek\s+network\s+camera|^\s*network\s+camera""", RegexOption.IGNORE_CASE), "Vivotek 网络摄像机标识", Severity.HIGH, 74),
-        NameRule(Regex("""vcs-videojet|divar\s+web\s+client|bosch\s+security""", RegexOption.IGNORE_CASE), "Bosch 安防设备标识", Severity.HIGH, 76),
-        NameRule(Regex("onvif", RegexOption.IGNORE_CASE), "ONVIF 协议", Severity.HIGH, 82),
-        NameRule(Regex("""(rtsp|rtsps)\s*server""", RegexOption.IGNORE_CASE), "RTSP 服务端标识", Severity.HIGH, 70),
-        NameRule(Regex("ipcam|ip[ _-]?camera|network[ _-]?camera", RegexOption.IGNORE_CASE), "IP 摄像头标识", Severity.HIGH, 80),
-        NameRule(Regex("""^\s*axis|axis\s+communications""", RegexOption.IGNORE_CASE), "Axis 摄像头", Severity.HIGH, 68),
-        NameRule(Regex("xiongmai|xmeye|netsurveillance", RegexOption.IGNORE_CASE), "雄迈/XMeye 服务端标识", Severity.HIGH, 82),
-        NameRule(Regex("""ipcamera-http|ipcamera\s+http""", RegexOption.IGNORE_CASE), "IPCamera HTTP 服务标识", Severity.MEDIUM, 60),
-        NameRule(Regex("""cross\s+web\s+server""", RegexOption.IGNORE_CASE), "Cross DVR Web 服务标识", Severity.MEDIUM, 58),
-        NameRule(Regex("geohttpserver", RegexOption.IGNORE_CASE), "GeoVision HTTP 服务标识", Severity.MEDIUM, 56),
-        NameRule(Regex("""camera\s+web\s+server|auther:\s*steven\s+wu""", RegexOption.IGNORE_CASE), "Camera Web Server 服务标识", Severity.MEDIUM, 55),
-        NameRule(Regex("sq-webcam", RegexOption.IGNORE_CASE), "SQ-WEBCAM 服务标识", Severity.MEDIUM, 55),
-        NameRule(Regex("dvss-httpserver", RegexOption.IGNORE_CASE), "DVSS-HttpServer 服务标识", Severity.MEDIUM, 55),
-        NameRule(Regex("""surveillance|video[ _-]?server|\bnvr\b|\bdvr\b""", RegexOption.IGNORE_CASE), "监控服务标识", Severity.MEDIUM, 55),
-        NameRule(Regex("gsoap", RegexOption.IGNORE_CASE), "gSOAP（ONVIF 实现常用）", Severity.MEDIUM, 45),
-        // 常见视频监控 / NVR 服务端 Web 标题标识（不代表存在未经授权录像，需现场核实）
-        NameRule(
-            Regex("""blue\s*iris|zoneminder|shinobi|motioneye|frigate|webcamxp|yawcam""", RegexOption.IGNORE_CASE),
-            "监控/NVR 服务端（Blue Iris/ZoneMinder/Shinobi/motionEye/Frigate/webcamXP/Yawcam）",
-            Severity.HIGH, 78,
-        ),
-        NameRule(Regex("""ivms-""", RegexOption.IGNORE_CASE), "海康 iVMS 客户端/平台", Severity.HIGH, 76),
-        NameRule(Regex("""dvr\s+components\s+download""", RegexOption.IGNORE_CASE), "DVR 网页控件下载页（老式录像机）", Severity.HIGH, 74),
-        NameRule(Regex("""hi35\d\d|hisilicon|hisi""", RegexOption.IGNORE_CASE), "海思主控标识", Severity.MEDIUM, 46),
-        NameRule(Regex("goahead", RegexOption.IGNORE_CASE), "GoAhead 嵌入式 httpd（路由/iDRAC 等也大量使用，仅作旁证）", Severity.LOW, 20),
-        NameRule(Regex("boa/", RegexOption.IGNORE_CASE), "Boa 嵌入式 httpd（不指向摄像头）", Severity.LOW, 18),
-        NameRule(Regex("""upnp/1\.[01]""", RegexOption.IGNORE_CASE), "UPnP 嵌入式设备", Severity.INFO, 12),
-    )
+    val BANNER_RULES: List<NameRule> by Localized {
+        listOf(
+            NameRule(
+                Regex("hikvision-?webs|dnvrs-?webs|dvrdvs-?webs|app-?webs", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_hikvision_camera_nvr_http_service),
+                Severity.HIGH, 88,
+            ),
+            NameRule(Regex("""realm="?hikvision""", RegexOption.IGNORE_CASE), msg(R.string.signature_hikvision_http_authentication_realm), Severity.HIGH, 86),
+            NameRule(Regex("""dahua\s+rtsp\s+server""", RegexOption.IGNORE_CASE), msg(R.string.signature_dahua_rtsp_service), Severity.HIGH, 86),
+            NameRule(Regex("uc-httpd", RegexOption.IGNORE_CASE), msg(R.string.signature_xiongmai_uc_httpd_service), Severity.HIGH, 78),
+            NameRule(Regex("""netwave\s+ip\s+camera""", RegexOption.IGNORE_CASE), msg(R.string.signature_netwave_ip_camera_service), Severity.HIGH, 76),
+            NameRule(Regex("h264dvr", RegexOption.IGNORE_CASE), msg(R.string.signature_h264_dvr_server), Severity.HIGH, 74),
+            NameRule(Regex("""hipcam\s+realserver""", RegexOption.IGNORE_CASE), msg(R.string.signature_hipcam_realserver), Severity.HIGH, 72),
+            NameRule(Regex("""jaws/1\.0""", RegexOption.IGNORE_CASE), msg(R.string.signature_jaws_recorder_web_service), Severity.HIGH, 72),
+            NameRule(Regex("""vivotek\s+network\s+camera|^\s*network\s+camera""", RegexOption.IGNORE_CASE), msg(R.string.signature_vivotek_ip_camera), Severity.HIGH, 74),
+            NameRule(Regex("""vcs-videojet|divar\s+web\s+client|bosch\s+security""", RegexOption.IGNORE_CASE), msg(R.string.signature_bosch_security_device), Severity.HIGH, 76),
+            NameRule(Regex("onvif", RegexOption.IGNORE_CASE), msg(R.string.signature_onvif_protocol), Severity.HIGH, 82),
+            NameRule(Regex("""(rtsp|rtsps)\s*server""", RegexOption.IGNORE_CASE), msg(R.string.signature_rtsp_server), Severity.HIGH, 70),
+            NameRule(Regex("ipcam|ip[ _-]?camera|network[ _-]?camera", RegexOption.IGNORE_CASE), msg(R.string.signature_ip_camera_signature), Severity.HIGH, 80),
+            NameRule(Regex("""^\s*axis|axis\s+communications""", RegexOption.IGNORE_CASE), msg(R.string.signature_axis_camera), Severity.HIGH, 68),
+            NameRule(Regex("xiongmai|xmeye|netsurveillance", RegexOption.IGNORE_CASE), msg(R.string.signature_xiongmai_xmeye_server), Severity.HIGH, 82),
+            NameRule(Regex("""ipcamera-http|ipcamera\s+http""", RegexOption.IGNORE_CASE), msg(R.string.signature_ipcamera_http_service), Severity.MEDIUM, 60),
+            NameRule(Regex("""cross\s+web\s+server""", RegexOption.IGNORE_CASE), msg(R.string.signature_cross_dvr_web_service), Severity.MEDIUM, 58),
+            NameRule(Regex("geohttpserver", RegexOption.IGNORE_CASE), msg(R.string.signature_geovision_http_service), Severity.MEDIUM, 56),
+            NameRule(Regex("""camera\s+web\s+server|auther:\s*steven\s+wu""", RegexOption.IGNORE_CASE), msg(R.string.signature_camera_web_server), Severity.MEDIUM, 55),
+            NameRule(Regex("sq-webcam", RegexOption.IGNORE_CASE), msg(R.string.signature_sq_webcam_service), Severity.MEDIUM, 55),
+            NameRule(Regex("dvss-httpserver", RegexOption.IGNORE_CASE), msg(R.string.signature_dvss_httpserver_service), Severity.MEDIUM, 55),
+            NameRule(Regex("""surveillance|video[ _-]?server|\bnvr\b|\bdvr\b""", RegexOption.IGNORE_CASE), msg(R.string.signature_surveillance_service), Severity.MEDIUM, 55),
+            NameRule(Regex("gsoap", RegexOption.IGNORE_CASE), msg(R.string.signature_gsoap_common_onvif_implementation), Severity.MEDIUM, 45),
+            // 常见视频监控 / NVR 服务端 Web 标题标识（不代表存在未经授权录像，需现场核实）
+            NameRule(
+                Regex("""blue\s*iris|zoneminder|shinobi|motioneye|frigate|webcamxp|yawcam""", RegexOption.IGNORE_CASE),
+                msg(R.string.signature_surveillance_or_nvr_server_blue_iris),
+                Severity.HIGH, 78,
+            ),
+            NameRule(Regex("""ivms-""", RegexOption.IGNORE_CASE), msg(R.string.signature_hikvision_ivms_client_or_platform), Severity.HIGH, 76),
+            NameRule(Regex("""dvr\s+components\s+download""", RegexOption.IGNORE_CASE), msg(R.string.signature_legacy_dvr_web_component_download_page), Severity.HIGH, 74),
+            NameRule(Regex("""hi35\d\d|hisilicon|hisi""", RegexOption.IGNORE_CASE), msg(R.string.signature_hisilicon_chip), Severity.MEDIUM, 46),
+            NameRule(Regex("goahead", RegexOption.IGNORE_CASE), msg(R.string.signature_goahead_embedded_http_server_also_common), Severity.LOW, 20),
+            NameRule(Regex("boa/", RegexOption.IGNORE_CASE), msg(R.string.signature_boa_embedded_http_server_generic), Severity.LOW, 18),
+            NameRule(Regex("""upnp/1\.[01]""", RegexOption.IGNORE_CASE), msg(R.string.signature_upnp_embedded_device), Severity.INFO, 12),
+        )
+    }
 
     // BLE 厂商 ID / 服务 UUID
 
     /** 按 Bluetooth SIG Company Identifier 标注广播中声明的厂商。 */
-    val BLE_COMPANIES: Map<Int, CompanyId> = mapOf(
-        0x0E25 to CompanyId("Hangzhou Hikvision 海康威视", Severity.HIGH, 80),
-        0x0D5B to CompanyId("Axis Communications", Severity.HIGH, 76),
-        0x0C19 to CompanyId("Arlo Technologies", Severity.HIGH, 74),
-        0x0870 to CompanyId("Wyze Labs", Severity.HIGH, 74),
-        0x03D5 to CompanyId("Wyzelink Systems", Severity.MEDIUM, 50),
-        0x07D0 to CompanyId("Hangzhou Tuya 涂鸦", Severity.MEDIUM, 40),
-        0x02A6 to CompanyId("Robert Bosch（含安防）", Severity.MEDIUM, 40),
-        0x01B5 to CompanyId("Nest Labs", Severity.MEDIUM, 42),
-        0x02E5 to CompanyId("Espressif 乐鑫（360 个 OUI，非摄像头产品也大量使用）", Severity.MEDIUM, 34),
-        0x010F to CompanyId("HiSilicon 海思（摄像头主控常见）", Severity.MEDIUM, 42),
-        0x0B93 to CompanyId("Hangzhou BroadLink", Severity.LOW, 20),
-        0x0BDE to CompanyId("Yale", Severity.LOW, 16),
-        0x038F to CompanyId("Xiaomi 小米（手机/路由/摄像机共用）", Severity.LOW, 12),
-        0x0171 to CompanyId("Amazon（Echo/Ring/Blink 共用）", Severity.LOW, 16),
-        0x018E to CompanyId("Google LLC", Severity.INFO, 0),
-        0x00E0 to CompanyId("Google", Severity.INFO, 0),
-        0x02DE to CompanyId("Samsung SDS", Severity.INFO, 0),
-        0x0446 to CompanyId("NETGEAR", Severity.INFO, 0),
-        0x0EC5 to CompanyId("Alibaba 阿里巴巴", Severity.INFO, 0),
-        0x005D to CompanyId("Realtek 瑞昱（网卡/模组通用）", Severity.INFO, 0),
-        0x004C to CompanyId("Apple", Severity.INFO, 0),
-        0x0006 to CompanyId("Microsoft", Severity.INFO, 0),
-        0x0075 to CompanyId("Samsung", Severity.INFO, 0),
-    )
+    private val companies = Localized {
+        mapOf(
+            0x0E25 to CompanyId(msg(R.string.signature_hangzhou_hikvision), Severity.HIGH, 80),
+            0x0D5B to CompanyId("Axis Communications", Severity.HIGH, 76),
+            0x0C19 to CompanyId("Arlo Technologies", Severity.HIGH, 74),
+            0x0870 to CompanyId("Wyze Labs", Severity.HIGH, 74),
+            0x03D5 to CompanyId("Wyzelink Systems", Severity.MEDIUM, 50),
+            0x07D0 to CompanyId(msg(R.string.signature_hangzhou_tuya), Severity.MEDIUM, 40),
+            0x02A6 to CompanyId(msg(R.string.signature_robert_bosch_including_security_products), Severity.MEDIUM, 40),
+            0x01B5 to CompanyId("Nest Labs", Severity.MEDIUM, 42),
+            0x02E5 to CompanyId(msg(R.string.signature_espressif_ouis_widely_used_outside_cameras), Severity.MEDIUM, 34),
+            0x010F to CompanyId(msg(R.string.signature_hisilicon_common_camera_chip), Severity.MEDIUM, 42),
+            0x0B93 to CompanyId("Hangzhou BroadLink", Severity.LOW, 20),
+            0x0BDE to CompanyId("Yale", Severity.LOW, 16),
+            0x038F to CompanyId(msg(R.string.signature_xiaomi_company), Severity.LOW, 12),
+            0x0171 to CompanyId(msg(R.string.signature_amazon_echo_ring_and_blink), Severity.LOW, 16),
+            0x018E to CompanyId("Google LLC", Severity.INFO, 0),
+            0x00E0 to CompanyId("Google", Severity.INFO, 0),
+            0x02DE to CompanyId("Samsung SDS", Severity.INFO, 0),
+            0x0446 to CompanyId("NETGEAR", Severity.INFO, 0),
+            0x0EC5 to CompanyId(msg(R.string.signature_alibaba), Severity.INFO, 0),
+            0x005D to CompanyId(msg(R.string.signature_realtek_network_adapters_and_modules), Severity.INFO, 0),
+            0x004C to CompanyId("Apple", Severity.INFO, 0),
+            0x0006 to CompanyId("Microsoft", Severity.INFO, 0),
+            0x0075 to CompanyId("Samsung", Severity.INFO, 0),
+        )
+    }
+    val BLE_COMPANIES: Map<Int, CompanyId> by companies
 
     /** 成员服务 UUID 指向登记厂商；设备类别仍需结合其他广播字段判断。 */
     data class ServiceUuid(val name: String, val severity: Severity, val confidence: Int, val src: String)
 
-    val BLE_SERVICES: Map<String, ServiceUuid> = mapOf(
-        "0000fd50" to ServiceUuid("Tuya 涂鸦专用服务 UUID", Severity.MEDIUM, 45, SRC_DOC),
-        "0000fd7b" to ServiceUuid("Wyze Labs 成员服务 UUID", Severity.HIGH, 62, "Bluetooth SIG 成员服务 UUID"),
-        "0000fd3a" to ServiceUuid("Verkada（商用 IP 摄像机）成员服务 UUID", Severity.HIGH, 70, "Bluetooth SIG 成员服务 UUID"),
-        "0000fd3b" to ServiceUuid("Verkada（商用 IP 摄像机）成员服务 UUID", Severity.HIGH, 70, "Bluetooth SIG 成员服务 UUID"),
-        "0000feaf" to ServiceUuid("Nest Labs 成员服务 UUID", Severity.MEDIUM, 50, "Bluetooth SIG 成员服务 UUID"),
-        "0000feb0" to ServiceUuid("Nest Labs 成员服务 UUID", Severity.MEDIUM, 50, SRC_OUI),
-        "0000a201" to ServiceUuid("Tuya 旧版 BLE 配网服务 0xA201", Severity.MEDIUM, 42, SRC_DOC),
-    )
+    val BLE_SERVICES: Map<String, ServiceUuid> by Localized {
+        mapOf(
+            "0000fd50" to ServiceUuid(msg(R.string.signature_tuya_service_uuid), Severity.MEDIUM, 45, SRC_DOC),
+            "0000fd7b" to ServiceUuid(msg(R.string.signature_wyze_labs_member_service_uuid), Severity.HIGH, 62, msg(R.string.signature_bluetooth_sig_member_service_uuid)),
+            "0000fd3a" to ServiceUuid(msg(R.string.signature_verkada_member_service_uuid_commercial_ip), Severity.HIGH, 70, msg(R.string.signature_bluetooth_sig_member_service_uuid)),
+            "0000fd3b" to ServiceUuid(msg(R.string.signature_verkada_member_service_uuid_commercial_ip), Severity.HIGH, 70, msg(R.string.signature_bluetooth_sig_member_service_uuid)),
+            "0000feaf" to ServiceUuid(msg(R.string.signature_nest_labs_member_service_uuid), Severity.MEDIUM, 50, msg(R.string.signature_bluetooth_sig_member_service_uuid)),
+            "0000feb0" to ServiceUuid(msg(R.string.signature_nest_labs_member_service_uuid), Severity.MEDIUM, 50, SRC_OUI),
+            "0000a201" to ServiceUuid(msg(R.string.signature_tuya_legacy_ble_setup_service_xa201), Severity.MEDIUM, 42, SRC_DOC),
+        )
+    }
 
     /** 厂商出厂默认局域网地址：只作为"旁证"，命中本身不构成结论 */
-    val DEFAULT_IPS: Map<String, String> = mapOf(
-        "192.168.1.108" to "Dahua 大华出厂默认地址",
-        "192.168.1.13" to "Uniview 宇视出厂默认地址",
-        "192.168.1.10" to "XiongMai 雄迈出厂默认地址",
-        "192.168.0.123" to "TVT 天视通出厂默认地址",
-        "192.168.0.20" to "D-Link 摄像头出厂默认地址",
-        "192.168.8.253" to "Hikvision AP 模式热点地址",
-    )
+    val DEFAULT_IPS: Map<String, String> by Localized {
+        mapOf(
+            "192.168.1.108" to msg(R.string.signature_dahua_factory_ip),
+            "192.168.1.13" to msg(R.string.signature_uniview_factory_ip),
+            "192.168.1.10" to msg(R.string.signature_xiongmai_factory_ip),
+            "192.168.0.123" to msg(R.string.signature_tvt_factory_ip),
+            "192.168.0.20" to msg(R.string.signature_d_link_camera_factory_ip),
+            "192.168.8.253" to msg(R.string.signature_hikvision_ap_mode_address),
+        )
+    }
 
     // RTSP 路径
 
     /** 用于匹配 RTSP 服务的已知路径。仅成功的 DESCRIBE 响应参与匹配。 */
-    val RTSP_PATHS: List<Pair<String, String>> = listOf(
-        "/Streaming/Channels/101" to "Hikvision 主码流（官方文档）",
-        "/cam/realmonitor?channel=1&subtype=0" to "Dahua 主码流（dahuawiki / go2rtc）",
-        "/Preview_01_main" to "Reolink 主码流（Reolink 官方文档）",
-        "/media/video1" to "Uniview 主码流（官方文档）",
-        "/videoMain" to "Foscam 主码流（Foscam FAQ）",
-        "/axis-media/media.amp" to "Axis 媒体路径（Axis 开发者文档）",
-        "/stream1" to "TP-Link Tapo 主码流（TP-Link FAQ）",
-        "/h264Preview_01_main" to "Amcrest / Reolink OEM 主码流（Amcrest 文档）",
-        "/Streaming/Channels/102" to "Hikvision 子码流（官方文档）",
-        "/ISAPI/Streaming/channels/101" to "Hikvision ISAPI 通道（官方文档）",
-        "/mpeg4/1/media.amp" to "Axis 旧固件媒体路径（Axis 迁移指南）",
-        "/live/ch00_0" to "V380 主码流（固件逆向/社区）",
-        "/live/ch00_1" to "V380 子码流（固件逆向/社区）",
-        "/1/h264major" to "SriHome / Sricam 主码流（官方文档）",
-        "/onvif1" to "通用/YOOSEE 主码流（社区）",
-        "/onvif2" to "通用/YOOSEE 子码流（社区）",
-    )
+    val RTSP_PATHS: List<Pair<String, String>> by Localized {
+        listOf(
+            "/Streaming/Channels/101" to msg(R.string.signature_hikvision_main_stream_official_docs),
+            "/cam/realmonitor?channel=1&subtype=0" to msg(R.string.signature_dahua_main_stream_dahuawiki_go2_rtc),
+            "/Preview_01_main" to msg(R.string.signature_reolink_main_stream_official_docs),
+            "/media/video1" to msg(R.string.signature_uniview_main_stream_official_docs),
+            "/videoMain" to msg(R.string.signature_foscam_main_stream_faq),
+            "/axis-media/media.amp" to msg(R.string.signature_axis_media_path_developer_docs),
+            "/stream1" to msg(R.string.signature_tp_link_tapo_main_stream_faq),
+            "/h264Preview_01_main" to msg(R.string.signature_amcrest_reolink_oem_main_stream_amcrest),
+            "/Streaming/Channels/102" to msg(R.string.signature_hikvision_substream_official_docs),
+            "/ISAPI/Streaming/channels/101" to msg(R.string.signature_hikvision_isapi_channel_official_docs),
+            "/mpeg4/1/media.amp" to msg(R.string.signature_axis_legacy_media_path_migration_guide),
+            "/live/ch00_0" to msg(R.string.signature_v380_main_stream_firmware_analysis_and),
+            "/live/ch00_1" to msg(R.string.signature_v380_substream_firmware_analysis_and_community),
+            "/1/h264major" to msg(R.string.signature_srihome_sricam_main_stream_official_docs),
+            "/onvif1" to msg(R.string.signature_generic_yoosee_main_stream_community),
+            "/onvif2" to msg(R.string.signature_generic_yoosee_substream_community),
+        )
+    }
 
     // 端口
 
-    val PORTS: Map<Int, PortFingerprint> = listOf(
-        PortFingerprint(554, "RTSP 视频流端口开放", Severity.HIGH, 68, "摄像头/录像机最典型的端口"),
-        PortFingerprint(8554, "RTSP 备用端口开放", Severity.HIGH, 64, "常见于 IP 摄像头与流媒体服务"),
-        PortFingerprint(10554, "RTSP 端口开放（海康开启鉴权后的默认值）", Severity.HIGH, 70, "Hikvision 官方文档：启用鉴权后默认 RTSP 端口改为 10554"),
-        PortFingerprint(37777, "大华 Dahua 私有端口", Severity.HIGH, 86, "Dahua NVR/IPC 的 SDK 端口"),
-        PortFingerprint(34567, "雄迈 XiongMai 私有端口", Severity.HIGH, 86, "XMeye 方案 DVR/IPC 的 DVRIP 端口"),
-        PortFingerprint(32108, "PPPP / CS2 / iLnkP2P 摄像头发现端口", Severity.HIGH, 82, "A9/LookCam/HDWifiCamPro/Little Stars 等迷你摄像头局域网发现端口", proto = "udp"),
-        PortFingerprint(8899, "雄迈 XiongMai Web/ONVIF 端口", Severity.MEDIUM, 52, "XMeye 方案的备用端口"),
-        PortFingerprint(8800, "V380 / MacroVideo 本地流媒体端口", Severity.MEDIUM, 54, "V380 摄像头私有流控端口（部分普通 Web 服务也用 8800，需结合其它证据）"),
-        PortFingerprint(8000, "海康 SDK / 通用 Web 端口", Severity.MEDIUM, 42, "Hikvision SADP 上报的 CommandPort 默认即 8000"),
-        PortFingerprint(2020, "ONVIF/TP-Link 摄像头服务端口", Severity.MEDIUM, 46, "TP-Link Tapo 等把 ONVIF 放在 2020（TP-Link FAQ）"),
-        PortFingerprint(1935, "RTMP 端口开放", Severity.MEDIUM, 34, "直播推流，也可能是摄像头"),
-        PortFingerprint(23, "Telnet 开放", Severity.LOW, 22, "廉价摄像头/路由器常留后门"),
-        PortFingerprint(
-            9527, "雄迈调试控制台端口", Severity.MEDIUM, 50,
-            "XiongMai 设备的硬编码口令调试口（SEC Consult 2018、CVE-2021-41506）；前端开发服务器也常用 9527，需结合其它证据",
-        ),
-        PortFingerprint(9898, "Yoosee / 智能网关本地通信端口", Severity.LOW, 28, "Yoosee 摄像头与 Aqara 网关均可能使用 9898，仅作旁证"),
-        PortFingerprint(21, "FTP 开放", Severity.LOW, 16, "部分摄像头用它备份录像"),
-        PortFingerprint(5000, "UPnP/厂商发现端口", Severity.LOW, 18, "大量网络设备使用"),
-        PortFingerprint(9000, "备用管理端口", Severity.LOW, 14, null),
-    ).associateBy { it.port }
+    val PORTS: Map<Int, PortFingerprint> by Localized {
+        listOf(
+            PortFingerprint(554, msg(R.string.signature_rtsp_video_port_open), Severity.HIGH, 68, msg(R.string.signature_common_on_cameras_and_recorders)),
+            PortFingerprint(8554, msg(R.string.signature_alternate_rtsp_port_open), Severity.HIGH, 64, msg(R.string.signature_used_by_ip_cameras_and_streaming)),
+            PortFingerprint(10554, msg(R.string.signature_rtsp_port_open_hikvision_default_with), Severity.HIGH, 70, msg(R.string.signature_hikvision_documents_as_the_default_rtsp)),
+            PortFingerprint(37777, msg(R.string.signature_dahua_proprietary_port), Severity.HIGH, 86, msg(R.string.signature_dahua_nvr_ipc_sdk_port)),
+            PortFingerprint(34567, msg(R.string.signature_xiongmai_proprietary_port), Severity.HIGH, 86, msg(R.string.signature_xmeye_dvr_ipc_dvrip_port)),
+            PortFingerprint(32108, msg(R.string.signature_pppp_cs2_ilnkp2_p_discovery_port), Severity.HIGH, 82, msg(R.string.signature_used_by_mini_cameras_such_as), proto = "udp"),
+            PortFingerprint(8899, msg(R.string.signature_xiongmai_web_onvif_port), Severity.MEDIUM, 52, msg(R.string.signature_alternate_xmeye_port)),
+            PortFingerprint(8800, msg(R.string.signature_v380_macrovideo_local_streaming_port), Severity.MEDIUM, 54, msg(R.string.signature_used_by_v380_cameras_and_ordinary)),
+            PortFingerprint(8000, msg(R.string.signature_hikvision_sdk_or_generic_web_port), Severity.MEDIUM, 42, msg(R.string.signature_default_commandport_reported_by_hikvision_sadp)),
+            PortFingerprint(2020, msg(R.string.signature_onvif_tp_link_camera_port), Severity.MEDIUM, 46, msg(R.string.signature_tp_link_tapo_uses_this_port)),
+            PortFingerprint(1935, msg(R.string.signature_rtmp_port_open), Severity.MEDIUM, 34, msg(R.string.signature_used_for_live_streaming_including_cameras)),
+            PortFingerprint(23, msg(R.string.signature_telnet_open), Severity.LOW, 22, msg(R.string.signature_found_on_some_low_cost_cameras)),
+            PortFingerprint(
+                9527, msg(R.string.signature_xiongmai_debug_console_port), Severity.MEDIUM, 50,
+                msg(R.string.signature_reported_on_xiongmai_devices_sec_consult),
+            ),
+            PortFingerprint(9898, msg(R.string.signature_yoosee_or_smart_gateway_port), Severity.LOW, 28, msg(R.string.signature_both_yoosee_cameras_and_aqara_gateways)),
+            PortFingerprint(21, msg(R.string.signature_ftp_open), Severity.LOW, 16, msg(R.string.signature_some_cameras_back_up_recordings_over)),
+            PortFingerprint(5000, msg(R.string.signature_upnp), Severity.LOW, 18, msg(R.string.signature_used_by_many_network_devices)),
+            PortFingerprint(9000, msg(R.string.signature_alternate_management_port), Severity.LOW, 14, null),
+        ).associateBy { it.port }
+    }
 }

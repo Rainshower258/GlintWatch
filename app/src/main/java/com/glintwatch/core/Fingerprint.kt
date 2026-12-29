@@ -1,19 +1,24 @@
 package com.glintwatch.core
 
+import com.glintwatch.R
+import com.glintwatch.i18n.msg
+
 /** 设备类别 */
-enum class DeviceKind(val label: String, val risk: Severity, val baseConfidence: Int) {
-    CAMERA("网络摄像头", Severity.HIGH, 82),
-    NVR_DVR("录像机 NVR/DVR", Severity.HIGH, 80),
-    SMART_CAM("家用智能摄像头", Severity.HIGH, 76),
-    IOT_CAM_CHIP("摄像头常用主控/模组", Severity.MEDIUM, 46),
-    IOT_DEVICE("物联网设备", Severity.LOW, 24),
-    PHONE("手机/平板", Severity.INFO, 0),
-    PC("电脑", Severity.INFO, 0),
-    ROUTER("路由器/网关", Severity.INFO, 0),
-    TV("电视/盒子", Severity.INFO, 0),
-    PRINTER("打印机", Severity.INFO, 0),
-    NAS("NAS/服务器", Severity.INFO, 0),
-    UNKNOWN("未知设备", Severity.INFO, 0),
+enum class DeviceKind(private val labelId: Int, val risk: Severity, val baseConfidence: Int) {
+    CAMERA(R.string.device_ip_camera, Severity.HIGH, 82),
+    NVR_DVR(R.string.device_nvr_dvr_recorder, Severity.HIGH, 80),
+    SMART_CAM(R.string.device_smart_home_camera, Severity.HIGH, 76),
+    IOT_CAM_CHIP(R.string.device_common_camera_chip_or_module, Severity.MEDIUM, 46),
+    IOT_DEVICE(R.string.device_iot_device, Severity.LOW, 24),
+    PHONE(R.string.device_phone_or_tablet, Severity.INFO, 0),
+    PC(R.string.device_computer, Severity.INFO, 0),
+    ROUTER(R.string.device_router_or_gateway, Severity.INFO, 0),
+    TV(R.string.device_tv_or_set_top_box, Severity.INFO, 0),
+    PRINTER(R.string.device_printer, Severity.INFO, 0),
+    NAS(R.string.device_nas_or_server, Severity.INFO, 0),
+    UNKNOWN(R.string.device_unknown_device, Severity.INFO, 0);
+
+    val label: String get() = msg(labelId)
 }
 
 /** MAC OUI 表项，prefix 形如 "bc:ad:28" */
@@ -79,7 +84,7 @@ object Fingerprint {
                         label = rule.label,
                         severity = rule.severity,
                         confidence = rule.confidence,
-                        evidence = "SSID「$ssid」匹配规则 /${rule.pattern.pattern}/",
+                        evidence = msg(R.string.device_ssid_matches, ssid, rule.pattern.pattern),
                     )
                 )
             }
@@ -99,7 +104,7 @@ object Fingerprint {
                         label = rule.label,
                         severity = rule.severity,
                         confidence = rule.confidence,
-                        evidence = "广播名「$name」匹配规则 /${rule.pattern.pattern}/",
+                        evidence = msg(R.string.device_broadcast_name_matches, name, rule.pattern.pattern),
                     )
                 )
             }
@@ -133,7 +138,7 @@ object Fingerprint {
                     label = rule.label,
                     severity = rule.severity,
                     confidence = rule.confidence,
-                    evidence = "响应中出现「${m.value.take(60)}」",
+                    evidence = msg(R.string.device_response_contains, m.value.take(60)),
                 )
             )
         }
@@ -147,10 +152,10 @@ object Fingerprint {
         if (text.contains("onvif", true) || text.contains("NetworkVideoTransmitter", true)) {
             hits.add(
                 Hit(
-                    label = "ONVIF 网络摄像机协议",
+                    label = msg(R.string.device_onvif_network_camera_protocol),
                     severity = Severity.HIGH,
                     confidence = 88,
-                    evidence = "设备响应了 ONVIF/WS-Discovery 探测",
+                    evidence = msg(R.string.device_device_responded_to_onvif_ws_discovery),
                 )
             )
         }
@@ -159,10 +164,10 @@ object Fingerprint {
             if (!manu.isNullOrBlank()) {
                 hits.add(
                     Hit(
-                        label = "ONVIF 厂商: $manu",
+                        label = msg(R.string.device_onvif_manufacturer, manu),
                         severity = Severity.HIGH,
                         confidence = 90,
-                        evidence = "ONVIF 设备信息 Manufacturer=$manu",
+                        evidence = msg(R.string.device_onvif_device_information_manufacturer, manu),
                     )
                 )
             }

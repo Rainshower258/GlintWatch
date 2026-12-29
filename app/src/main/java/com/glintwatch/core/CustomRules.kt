@@ -1,14 +1,18 @@
 package com.glintwatch.core
 
 import android.content.Context
+import com.glintwatch.R
+import com.glintwatch.i18n.msg
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 
-enum class RuleListType(val label: String) {
-    BLACKLIST("黑名单"),
-    WHITELIST("白名单"),
+enum class RuleListType(private val labelId: Int) {
+    BLACKLIST(R.string.rule_watchlist),
+    WHITELIST(R.string.rule_my_devices);
+
+    val label: String get() = msg(labelId)
 }
 
 data class CustomRule(
@@ -22,9 +26,9 @@ data class CustomRule(
 ) {
     fun summaryFields(): String = buildList {
         ip?.let { add("IP=$it") }
-        port?.let { add("端口=$it") }
+        port?.let { add(msg(R.string.rule_port, it)) }
         macOrOui?.let { add("MAC/OUI=$it") }
-        keyword?.let { add("关键词=$it") }
+        keyword?.let { add(msg(R.string.rule_keyword, it)) }
     }.joinToString(" · ")
 }
 
@@ -61,7 +65,7 @@ internal fun RuleVerdict.deviceFindings(
             title = ruleTitle,
             detail = detail,
             module = module,
-            evidence = blacklistedBy.map { "命中用户黑名单「${it.name}」（${it.summaryFields()}）" },
+            evidence = blacklistedBy.map { msg(R.string.rule_watchlist_match, it.name, it.summaryFields()) },
             fromUserRule = true,
         ))
     }
@@ -81,13 +85,13 @@ internal fun RuleVerdict.radioFindings(
             key = "$module:$deviceId:${it.label}",
             severity = it.severity,
             confidence = it.confidence,
-            title = "$source：${it.label}（$name）",
+            title = msg(R.string.radio_finding, source, it.label, name),
             detail = detail,
             module = module,
             evidence = hits.map { hit -> hit.evidence },
         )
     }
-    return deviceFindings(fingerprint, "$module:rule:$deviceId", "命中关注规则（$source）：$name", module, detail)
+    return deviceFindings(fingerprint, "$module:rule:$deviceId", msg(R.string.watchlist_match_source, source, name), module, detail)
 }
 
 /** 一条规则内的已填字段须全部匹配。白名单优先，黑名单命中单独列为关注线索。 */
@@ -111,14 +115,14 @@ object CustomRulesEngine {
     ): CreateResult {
         val ip = rawIp.trim().ifEmpty { null }
         if (ip != null && Net.ipv4ToLong(ip) == null) {
-            return CreateResult.Err("IP 格式无效，请输入 IPv4 地址（如 192.0.2.1）")
+            return CreateResult.Err(msg(R.string.rule_enter_a_valid_ipv4_address_e))
         }
 
         val portStr = rawPort.trim().ifEmpty { null }
         val port = if (portStr != null) {
             val p = portStr.toIntOrNull()
             if (p == null || p !in 1..65535) {
-                return CreateResult.Err("端口必须是 1–65535 的整数")
+                return CreateResult.Err(msg(R.string.rule_enter_a_whole_number_from_to))
             }
             p
         } else {
@@ -129,7 +133,7 @@ object CustomRulesEngine {
         val macOrOui = if (macRaw != null) {
             val norm = macRaw.lowercase().replace('-', ':')
             if (!MAC_OR_OUI_RE.matches(norm)) {
-                return CreateResult.Err("MAC/OUI 格式无效，例：00:00:5e 或 00:00:5e:00:53:01")
+                return CreateResult.Err(msg(R.string.rule_enter_a_valid_mac_or_oui))
             }
             norm
         } else {
@@ -139,14 +143,14 @@ object CustomRulesEngine {
         val keyword = rawKeyword.trim().ifEmpty { null }
 
         if (ip == null && port == null && macOrOui == null && keyword == null) {
-            return CreateResult.Err("请至少填写 IP、端口、MAC/OUI 或名称关键词中的任意一项")
+            return CreateResult.Err(msg(R.string.rule_enter_an_ip_address_port_mac))
         }
 
         val autoName = buildList {
             if (ip != null && port != null) add("$ip:$port")
             else {
                 ip?.let { add(it) }
-                port?.let { add("端口 $it") }
+                port?.let { add(msg(R.string.port_with_number, it)) }
             }
             macOrOui?.let { add(it) }
             keyword?.let { add(it) }

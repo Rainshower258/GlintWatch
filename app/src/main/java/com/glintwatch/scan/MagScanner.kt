@@ -5,6 +5,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import com.glintwatch.R
 import com.glintwatch.core.AppLog
 import com.glintwatch.core.Bar
 import com.glintwatch.core.Crash
@@ -15,6 +16,8 @@ import com.glintwatch.core.ModuleUiState
 import com.glintwatch.core.Modules
 import com.glintwatch.core.RowItem
 import com.glintwatch.core.Severity
+import com.glintwatch.i18n.UiMessage
+import com.glintwatch.i18n.msg
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +37,7 @@ import kotlin.math.sqrt
 class MagScanner(private val ctx: Context) : Detector {
 
     override val id = Modules.MAG
-    override val title = "磁场异常扫描"
+    override val title get() = msg(R.string.mag_magnetic_field_scan)
 
     private val _state = MutableStateFlow(ModuleUiState(id = id, title = title))
     override val state: StateFlow<ModuleUiState> = _state.asStateFlow()
@@ -89,7 +92,7 @@ class MagScanner(private val ctx: Context) : Detector {
                     val b = median(win)
                     baseline = b
                     calibrated = true
-                    note("基线已建立：%.1f µT".format(b))
+                    note(msg(R.string.mag_baseline_set_t, b))
                 }
             }
             if (m > peak) {
@@ -106,17 +109,17 @@ class MagScanner(private val ctx: Context) : Detector {
         val s = sm?.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
         if (s == null) {
             _state.update {
-                it.copy(available = false, unavailableReason = "本机没有磁力计（磁场传感器）", statusText = "不可用")
+                it.copy(available = false, unavailableReason = UiMessage(R.string.mag_this_phone_has_no_magnetic_field), statusMessage = UiMessage(R.string.report_unavailable))
             }
             return
         }
         if (!sm.registerListener(listener, s, SensorManager.SENSOR_DELAY_GAME)) {
-            _state.update { it.copy(running = false, available = false, unavailableReason = "磁力计注册失败", statusText = "不可用") }
+            _state.update { it.copy(running = false, available = false, unavailableReason = UiMessage(R.string.mag_could_not_start_the_magnetometer), statusMessage = UiMessage(R.string.report_unavailable)) }
             return
         }
-        note("磁力计已启动，正在采集基线（约 2 秒）")
+        note(msg(R.string.mag_magnetometer_active_measuring_baseline_about_seconds))
         job = scope.launch {
-            _state.update { it.copy(running = true, available = true, unavailableReason = null, statusText = "正在采集磁场…") }
+            _state.update { it.copy(running = true, available = true, unavailableReason = null, statusMessage = UiMessage(R.string.mag_measuring_magnetic_field)) }
             while (true) {
                 try {
                     publish()
@@ -124,7 +127,7 @@ class MagScanner(private val ctx: Context) : Detector {
                     throw e
                 } catch (t: Exception) {
                     Crash.log(id, t)
-                    note("汇总异常：${Crash.describe(t)}")
+                    note(msg(R.string.ble_summary_error, Crash.describe(t)))
                 }
                 delay(150)
             }
@@ -139,7 +142,7 @@ class MagScanner(private val ctx: Context) : Detector {
         }
         job?.cancel()
         job = null
-        _state.update { it.copy(running = false, statusText = "已停止") }
+        _state.update { it.copy(running = false, statusMessage = UiMessage(R.string.tracker_stopped)) }
     }
 
     override fun close() {
@@ -154,7 +157,7 @@ class MagScanner(private val ctx: Context) : Detector {
         peak = 0f
         peakAt = 0L
         resetRequested = true
-        note("已请求重新校准：请把手机拿到远离可疑物体的位置保持 2 秒")
+        note(msg(R.string.mag_recalibrating_hold_the_phone_still_away))
     }
 
     private fun publish() {
@@ -179,7 +182,7 @@ class MagScanner(private val ctx: Context) : Detector {
             if (active) {
                 if (!reported) {
                     reported = true
-                    note("检测到磁场异常：偏离基线 %.0f µT".format(dev))
+                    note(msg(R.string.mag_magnetic_anomaly_t_from_baseline, dev))
                 }
                 lastAnomalyAt = now
                 lastAnomalyDev = maxOf(lastAnomalyDev, dev)
@@ -196,16 +199,16 @@ class MagScanner(private val ctx: Context) : Detector {
                     key = "mag:anomaly",
                     severity = Severity.MEDIUM,
                     confidence = 42,
-                    title = if (active) "磁场异常：偏离基线 %.0f µT".format(dev)
-                    else "刚才出现过磁场异常（最大偏离 %.0f µT，%s）".format(lastAnomalyDev, at),
-                    detail = "当前位置磁场强度 %.1f µT，基线 %.1f µT。".format(cur, base) +
-                        "可能是磁吸支架、扬声器、金属结构或电机；也可能是摄像头的磁吸/马达。" +
-                        "请缓慢移动手机复测，确认异常点是否可重复定位。",
+                    title = if (active) msg(R.string.mag_magnetic_field_deviates_by_t, dev)
+                    else msg(R.string.mag_recent_magnetic_anomaly_peak_deviation_t, lastAnomalyDev, at),
+                    detail = msg(R.string.mag_current_field_t_baseline_t, cur, base) +
+                        msg(R.string.mag_possible_sources_include_mounts_speakers_metal) +
+                        msg(R.string.mag_move_slowly_over_the_area_again),
                     module = id,
                     evidence = listOf(
-                        "当前 %.1f µT / 基线 %.1f µT / 峰值 %.1f µT".format(cur, base, peak),
-                        "最大偏离 %.1f µT（%s）".format(lastAnomalyDev, at),
-                        "阈值 %.0f µT 且持续 >1.5s".format(THRESHOLD_UT),
+                        msg(R.string.mag_now_t_baseline_t_peak_t, cur, base, peak),
+                        msg(R.string.mag_peak_deviation_t_at, lastAnomalyDev, at),
+                        msg(R.string.mag_threshold_t_for_over_s, THRESHOLD_UT),
                     ),
                 ),
             )
@@ -218,8 +221,8 @@ class MagScanner(private val ctx: Context) : Detector {
                     key = "mag:strong",
                     severity = Severity.LOW,
                     confidence = 30,
-                    title = "强磁场区域（%.0f µT）".format(cur),
-                    detail = "强度远超地磁(约 25-65 µT)，通常是磁铁或大电流设备。请确认是否来自手机自身的扬声器。",
+                    title = msg(R.string.mag_strong_magnetic_field_t, cur),
+                    detail = msg(R.string.mag_this_exceeds_the_typical_earth_field),
                     module = id,
                 )
             )
@@ -243,39 +246,39 @@ class MagScanner(private val ctx: Context) : Detector {
         }
 
         val rows = ArrayList<RowItem>()
-        rows.add(RowItem(id = "cur", title = "当前磁场", trailing = "%.1f µT".format(cur), severity = sevOf(dev)))
+        rows.add(RowItem(id = "cur", title = msg(R.string.mag_field), trailing = "%.1f µT".format(cur), severity = sevOf(dev)))
         rows.add(
             RowItem(
                 id = "base",
-                title = "动态基线",
+                title = msg(R.string.mag_baseline),
                 trailing = "%.1f µT".format(base),
-                subtitle = if (cal) "由最近 40 个采样取中位数" else "正在建立…",
+                subtitle = if (cal) msg(R.string.mag_median_of_the_last_samples) else msg(R.string.mag_measuring),
             )
         )
-        rows.add(RowItem(id = "dev", title = "偏离基线", trailing = "%.1f µT".format(dev), severity = sevOf(dev)))
+        rows.add(RowItem(id = "dev", title = msg(R.string.mag_deviation), trailing = "%.1f µT".format(dev), severity = sevOf(dev)))
         rows.add(
             RowItem(
                 id = "peak",
-                title = "本次峰值",
+                title = msg(R.string.mag_session_peak),
                 trailing = "%.1f µT".format(peak),
-                subtitle = if (peakAt > 0) "出现在 ${stamp(peakAt)}" else null,
+                subtitle = if (peakAt > 0) msg(R.string.mag_at, stamp(peakAt)) else null,
             )
         )
         rows.add(
             RowItem(
                 id = "thr",
-                title = "异常阈值",
+                title = msg(R.string.mag_threshold),
                 trailing = "%.0f µT".format(THRESHOLD_UT),
-                subtitle = "超过并持续 1.5s 判定为异常",
+                subtitle = msg(R.string.mag_must_stay_above_this_for_s),
             )
         )
 
         val metrics = listOf(
-            Metric("当前磁场", "%.1f µT".format(cur), "地磁正常值约 25-65 µT"),
-            Metric("偏离基线", "%.1f µT".format(dev), "越大越异常"),
-            Metric("峰值", "%.1f µT".format(peak), if (peakAt > 0) stamp(peakAt) else null),
-            Metric("状态", if (!cal) "校准中" else if (dev > THRESHOLD_UT) "异常" else "正常",
-                if (!cal) "请把手机静止放置 2 秒" else null),
+            Metric(msg(R.string.mag_field), "%.1f µT".format(cur), msg(R.string.mag_earth_field_typically_t)),
+            Metric(msg(R.string.mag_deviation), "%.1f µT".format(dev), msg(R.string.mag_larger_changes_stand_out)),
+            Metric(msg(R.string.mag_peak), "%.1f µT".format(peak), if (peakAt > 0) stamp(peakAt) else null),
+            Metric(msg(R.string.cell_status), if (!cal) msg(R.string.mag_calibrating) else if (dev > THRESHOLD_UT) msg(R.string.mag_anomaly) else msg(R.string.mag_normal),
+                if (!cal) msg(R.string.mag_hold_still_for_seconds) else null),
         )
 
         _state.update {
@@ -283,15 +286,15 @@ class MagScanner(private val ctx: Context) : Detector {
                 running = true,
                 available = true,
                 unavailableReason = null,
-                statusText = if (!cal) "正在建立基线…" else "实时采样中 · 异常阈值 " + "%.0f µT".format(THRESHOLD_UT),
+                statusMessage = if (!cal) UiMessage(R.string.mag_measuring_baseline) else UiMessage(R.string.mag_live_threshold, THRESHOLD_UT),
                 metrics = metrics,
-                barsTitle = "磁场强度时间序列（纵轴 %.1f–%.1f µT，每格 ~30ms）".format(lo, hi),
+                barsTitle = msg(R.string.mag_magnetic_field_t_ms_per_step, lo, hi),
                 bars = bars,
-                rowsTitle = "读数",
+                rowsTitle = msg(R.string.mag_readings),
                 rows = rows,
                 findings = findings,
-                note = "方法：握手机中部（避开自带扬声器磁铁），贴着墙面/插座/装饰物缓慢平移，" +
-                    "看到读数突然跳变就停下细查。磁异常只说明有磁性物体，不等于摄像头。",
+                note = msg(R.string.mag_hold_the_phone_near_the_middle) +
+                    msg(R.string.mag_pause_at_sudden_changes_and_check),
                 tick = it.tick + 1,
                 log = logSnapshot(),
             )

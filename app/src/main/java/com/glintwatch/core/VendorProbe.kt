@@ -1,5 +1,8 @@
 package com.glintwatch.core
 
+import com.glintwatch.R
+import com.glintwatch.i18n.AppText
+import com.glintwatch.i18n.msg
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -11,12 +14,15 @@ object VendorProbe {
 
     data class Hit(
         val ip: String,
-        val vendor: String,
+        private val vendorId: Int,
         val detail: String,
         val severity: Severity,
         val confidence: Int,
         val evidence: List<String>,
-    )
+    ) {
+        val vendor get() = msg(vendorId)
+        val ruleVendor get() = AppText.chinese.msg(vendorId)
+    }
 
     private const val MULTICAST_SSDP = "239.255.255.250"
     private const val DHCP_MULTICAST = "239.255.255.251"
@@ -118,21 +124,21 @@ object VendorProbe {
                 val declaredIp = tags.entries.firstOrNull { it.key.contains("IPv4", true) || it.key.equals("IPAddress", true) }?.value
                 val sw = tags.entries.firstOrNull { it.key.contains("SoftwareVersion", true) || it.key.contains("DSPVersion", true) }?.value
                 val evidence = ArrayList<String>(4)
-                evidence.add("SADP(海康私有发现协议) 在 UDP 37020 上回应了探测包")
-                type?.let { evidence.add("设备型号: $it") }
-                sn?.let { evidence.add("序列号: $it") }
+                evidence.add(msg(R.string.vendorprobe_hikvision_sadp_response_on_udp))
+                type?.let { evidence.add(msg(R.string.vendorprobe_model, it)) }
+                sn?.let { evidence.add(msg(R.string.vendorprobe_serial_number, it)) }
                 mac?.let { evidence.add("MAC: $it") }
-                if (!declaredIp.isNullOrBlank() && declaredIp != from) evidence.add("报文自述地址: $declaredIp")
-                sw?.let { evidence.add("固件: $it") }
-                tags["CommandPort"]?.let { evidence.add("SDK 端口: $it") }
-                tags["HttpPort"]?.let { evidence.add("HTTP 端口: $it") }
-                tags["Activated"]?.let { evidence.add("已激活: $it") }
-                tags["ChannelNum"]?.let { evidence.add("视频通道数: $it") }
+                if (!declaredIp.isNullOrBlank() && declaredIp != from) evidence.add(msg(R.string.vendorprobe_reported_address, declaredIp))
+                sw?.let { evidence.add(msg(R.string.vendorprobe_firmware, it)) }
+                tags["CommandPort"]?.let { evidence.add(msg(R.string.vendorprobe_sdk_port, it)) }
+                tags["HttpPort"]?.let { evidence.add(msg(R.string.vendorprobe_http_port, it)) }
+                tags["Activated"]?.let { evidence.add(msg(R.string.vendorprobe_activated, it)) }
+                tags["ChannelNum"]?.let { evidence.add(msg(R.string.vendorprobe_video_channels, it)) }
                 // 以 UDP 包源地址 from 作为权威应答者，防止伪造报文自述 IP 诱导跨网段探测
                 Hit(
                     ip = from,
-                    vendor = "Hikvision 海康威视（含大量贴牌 OEM）",
-                    detail = "设备通过海康私有 SADP 协议应答" + (type?.let { "，型号 $it" } ?: ""),
+                    vendorId = R.string.vendorprobe_hikvision_including_oem_devices,
+                    detail = msg(R.string.vendorprobe_device_responded_via_hikvision_sadp) + (type?.let { msg(R.string.vendor_model_suffix, it) } ?: ""),
                     severity = Severity.HIGH,
                     confidence = 94,
                     evidence = evidence,
@@ -153,13 +159,13 @@ object VendorProbe {
                 val uid = parsePpppPunch(data) ?: return@probe null
                 Hit(
                     ip = from,
-                    vendor = "PPPP / iLnkP2P 迷你摄像头方案（A9/LookCam/HDWifiCamPro 等）",
-                    detail = "设备响应了 PPPP 私有发现协议" + if (uid.isNotEmpty()) "，UID=$uid" else "",
+                    vendorId = R.string.vendorprobe_pppp_ilnkp2_p_mini_camera_platform,
+                    detail = msg(R.string.vendorprobe_device_responded_via_pppp_discovery) + if (uid.isNotEmpty()) msg(R.string.vendorprobe_uid, uid) else "",
                     severity = Severity.HIGH,
                     confidence = 90,
                     evidence = buildList {
-                        add("UDP 32108 收到 PPPP PUNCH_PKT (0xF1 0x41) 应答")
-                        if (uid.isNotEmpty()) add("设备 UID: $uid")
+                        add(msg(R.string.vendorprobe_pppp_punch_pkt_xf1_x41_reply))
+                        if (uid.isNotEmpty()) add(msg(R.string.vendorprobe_device_uid, uid))
                     },
                 )
             }
@@ -217,15 +223,15 @@ object VendorProbe {
                 }
                 val tags = parseTags(text)
                 val evidence = ArrayList<String>(3)
-                evidence.add("DHIP(大华私有发现协议) 在 UDP 37810 上回应了探测包")
-                Regex("\"deviceType\"\\s*:\\s*\"([^\"]+)\"").find(text)?.let { evidence.add("设备类型: ${it.groupValues[1]}") }
-                Regex("\"serialNumber\"\\s*:\\s*\"([^\"]+)\"").find(text)?.let { evidence.add("序列号: ${it.groupValues[1]}") }
-                Regex("\"version\"\\s*:\\s*\"([^\"]+)\"").find(text)?.let { evidence.add("版本: ${it.groupValues[1]}") }
+                evidence.add(msg(R.string.vendorprobe_dahua_dhip_response_on_udp))
+                Regex("\"deviceType\"\\s*:\\s*\"([^\"]+)\"").find(text)?.let { evidence.add(msg(R.string.vendorprobe_device_type, it.groupValues[1])) }
+                Regex("\"serialNumber\"\\s*:\\s*\"([^\"]+)\"").find(text)?.let { evidence.add(msg(R.string.vendorprobe_serial_number, it.groupValues[1])) }
+                Regex("\"version\"\\s*:\\s*\"([^\"]+)\"").find(text)?.let { evidence.add(msg(R.string.vendorprobe_version, it.groupValues[1])) }
                 tags["mac"]?.let { evidence.add("MAC: $it") }
                 Hit(
                     ip = from,
-                    vendor = "Dahua 大华",
-                    detail = "设备通过大华 DHIP 私有发现协议应答",
+                    vendorId = R.string.vendorprobe_dahua,
+                    detail = msg(R.string.vendorprobe_device_responded_via_dahua_dhip),
                     severity = Severity.HIGH,
                     confidence = 84,
                     evidence = evidence,
@@ -245,13 +251,13 @@ object VendorProbe {
                 val name = Regex("VirtualName:([^\\s;]+)").find(text)?.groupValues?.get(1)
                 Hit(
                     ip = from,
-                    vendor = "Dahua 大华（旧版发现协议）",
-                    detail = "设备应答了旧版大华发现协议(0xA3/0xB3)" + (name?.let { "，设备名 $it" } ?: ""),
+                    vendorId = R.string.vendorprobe_dahua_legacy_discovery,
+                    detail = msg(R.string.vendorprobe_device_responded_via_legacy_dahua_discovery) + (name?.let { msg(R.string.vendorprobe_device_name, it) } ?: ""),
                     severity = Severity.HIGH,
                     confidence = 78,
                     evidence = listOf(
-                        "UDP 5050 收到魔数 0xB3 应答",
-                        "响应内容: ${text.take(120)}",
+                        msg(R.string.vendorprobe_udp_reply_with_marker_xb3),
+                        msg(R.string.vendorprobe_response, text.take(120)),
                     ),
                 )
             }
@@ -276,11 +282,11 @@ object VendorProbe {
                 if (magic != 0x4A5D8F1C) return@probe null
                 Hit(
                     from,
-                    "Vivotek 晶睿通讯",
-                    "设备应答了 Vivotek 私有发现魔数",
+                    R.string.vendorprobe_vivotek,
+                    msg(R.string.vendorprobe_device_responded_via_vivotek_discovery),
                     Severity.HIGH,
                     76,
-                    listOf("UDP 10000 收到魔数 0x4A5D8F1C"),
+                    listOf(msg(R.string.vendorprobe_udp_reply_with_marker_x4_a5)),
                 )
             }
         } catch (_: Throwable) {
@@ -298,11 +304,11 @@ object VendorProbe {
                 if (!text.startsWith("MO_I")) return@probe null
                 Hit(
                     from,
-                    "Foscam",
-                    "设备应答了 Foscam 私有发现魔数",
+                    R.string.vendor_foscam,
+                    msg(R.string.vendorprobe_device_responded_via_foscam_discovery),
                     Severity.HIGH,
                     74,
-                    listOf("UDP 10000 收到 'MO_I' 应答", "响应内容: ${text.take(100)}"),
+                    listOf(msg(R.string.vendorprobe_udp_mo_i_reply), msg(R.string.vendorprobe_response, text.take(100))),
                 )
             }
         } catch (_: Throwable) {

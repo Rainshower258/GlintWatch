@@ -11,22 +11,26 @@ import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
 import android.os.Looper
 import androidx.core.content.ContextCompat
-import com.glintwatch.core.Fingerprint
-import com.glintwatch.core.Finding
-import com.glintwatch.core.radioFindings
-import com.glintwatch.core.ModuleUiState
-import com.glintwatch.core.Modules
+import com.glintwatch.R
 import com.glintwatch.core.AppLog
 import com.glintwatch.core.Bar
 import com.glintwatch.core.Crash
 import com.glintwatch.core.CustomRule
 import com.glintwatch.core.CustomRulesEngine
 import com.glintwatch.core.Detector
+import com.glintwatch.core.Finding
+import com.glintwatch.core.Fingerprint
 import com.glintwatch.core.MatchSubject
 import com.glintwatch.core.Metric
+import com.glintwatch.core.ModuleUiState
+import com.glintwatch.core.Modules
+import com.glintwatch.core.OuiData
 import com.glintwatch.core.Perms
 import com.glintwatch.core.RowItem
 import com.glintwatch.core.Severity
+import com.glintwatch.core.radioFindings
+import com.glintwatch.i18n.UiMessage
+import com.glintwatch.i18n.msg
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +52,7 @@ class WifiScanner(
 ) : Detector {
 
     override val id = Modules.WIFI
-    override val title = "Wi-Fi 信道 / AP 指纹"
+    override val title get() = msg(R.string.wifi_wi_fi_networks)
 
     private val _state = MutableStateFlow(ModuleUiState(id = id, title = title))
     override val state: StateFlow<ModuleUiState> = _state.asStateFlow()
@@ -130,7 +134,7 @@ class WifiScanner(
                 ContextCompat.RECEIVER_NOT_EXPORTED,
             )
         }
-        _state.update { it.copy(running = true, available = true, unavailableReason = null, statusText = "正在启动…") }
+        _state.update { it.copy(running = true, available = true, unavailableReason = null, statusMessage = UiMessage(R.string.wifi_starting)) }
         job = scope.launch {
             val p2p = P2pSession()
             try {
@@ -141,7 +145,7 @@ class WifiScanner(
                         throw e
                     } catch (t: Throwable) {
                         Crash.log(id, t)
-                        note("本轮扫描异常：${Crash.describe(t)}")
+                        note(msg(R.string.wifi_scan_error, Crash.describe(t)))
                     }
                     delay(SCAN_INTERVAL_MS)
                 }
@@ -161,7 +165,7 @@ class WifiScanner(
             }
         }
         receiver = null
-        _state.update { it.copy(running = false, statusText = "已停止") }
+        _state.update { it.copy(running = false, statusMessage = UiMessage(R.string.tracker_stopped)) }
     }
 
     override fun close() {
@@ -184,14 +188,14 @@ class WifiScanner(
             @Suppress("DEPRECATION")
             w.startScan()
         } catch (_: SecurityException) {
-            markUnavailable("缺少 Wi-Fi 扫描权限")
+            markUnavailable(UiMessage(R.string.wifi_wi_fi_scan_permission_required))
             return
         } catch (e: IllegalStateException) {
-            note("startScan 异常: ${e.javaClass.simpleName}")
+            note(msg(R.string.wifi_startscan_error, e.javaClass.simpleName))
             false
         }
         pendingScan = started
-        if (!started) note("系统限流：本轮跳过主动扫描，使用缓存结果")
+        if (!started) note(msg(R.string.wifi_scan_throttled_using_cached_results))
         // 等结果广播；部分 ROM 不发广播，超时后直接读缓存
         withTimeoutOrNull(if (started) 6000 else 200) {
             while (!gotResult) delay(100)
@@ -205,7 +209,7 @@ class WifiScanner(
         val results: List<ScanResult> = try {
             w.scanResults ?: emptyList()
         } catch (_: SecurityException) {
-            markUnavailable("缺少读取 Wi-Fi 扫描结果的权限")
+            markUnavailable(UiMessage(R.string.wifi_permission_required_to_read_wi_fi))
             return
         }
         lastResults = results
@@ -220,7 +224,7 @@ class WifiScanner(
         publish(results, conn, p2pList)
     }
 
-    private fun markUnavailable(reason: String) {
+    private fun markUnavailable(reason: UiMessage) {
         lastResults = emptyList()
         lastConn = null
         lastP2p = emptyList()
@@ -230,7 +234,7 @@ class WifiScanner(
         }
         _state.update {
             ModuleUiState(id = id, title = title, running = it.running, available = false,
-                unavailableReason = reason, statusText = "不可用", tick = it.tick)
+                unavailableReason = reason, statusMessage = UiMessage(R.string.report_unavailable), tick = it.tick)
         }
     }
 
@@ -302,7 +306,7 @@ class WifiScanner(
                 busy = false
                 emptyList()
             } catch (e: RuntimeException) {
-                note("Wi-Fi Direct 暂不可用（${e.javaClass.simpleName}）")
+                note(msg(R.string.wifi_wi_fi_direct_unavailable, e.javaClass.simpleName))
                 peers = emptyList()
                 busy = false
                 emptyList()
@@ -400,7 +404,7 @@ class WifiScanner(
             for (r in results) apSeen[r.BSSID ?: r.SSID ?: "?"] = r to nowMs
             val before = apSeen.size
             apSeen.entries.removeAll { nowMs - it.value.second > AP_HOLD_MS }
-            note("列表 ${apSeen.size} 条：本轮扫到 ${results.size}，保留 ${apSeen.size - results.size}，移除 ${before - apSeen.size}")
+            note(msg(R.string.wifi_total_seen_retained_removed, apSeen.size, results.size, apSeen.size - results.size, before - apSeen.size))
             val byKey = apSeen
             apOrder.retainAll(byKey.keys)
             if (resortRequested) {
@@ -424,16 +428,16 @@ class WifiScanner(
                     label = oui.vendor,
                     severity = oui.kind.risk,
                     confidence = oui.confidence,
-                    evidence = "MAC 前缀 ${Fingerprint.ouiOf(r.BSSID)} 属于 ${oui.vendor}（${oui.kind.label}）",
+                    evidence = msg(R.string.wifi_mac_prefix_belongs_to, Fingerprint.ouiOf(r.BSSID), oui.vendor, oui.kind.label),
                 )
             }
             val verdict = CustomRulesEngine.evaluate(
                 rules,
-                MatchSubject(mac = r.BSSID, texts = listOfNotNull(r.SSID?.ifEmpty { null }, oui?.vendor)),
+                MatchSubject(mac = r.BSSID, texts = listOfNotNull(r.SSID?.ifEmpty { null }, oui?.let { OuiData.ruleVendor(it.prefix) })),
             )
             val deviceFindings = verdict.radioFindings(
-                id, r.BSSID ?: r.SSID ?: "?", r.SSID?.ifEmpty { "隐藏" } ?: "隐藏",
-                "地址 ${r.BSSID}，信道 ${freqToChannel(r.frequency)}，信号 ${r.level} dBm。", hits,
+                id, r.BSSID ?: r.SSID ?: "?", r.SSID?.ifEmpty { msg(R.string.wifi_hidden) } ?: msg(R.string.wifi_hidden),
+                msg(R.string.wifi_address_channel_signal_dbm, r.BSSID, freqToChannel(r.frequency), r.level), hits,
             )
             val worst = deviceFindings.maxByOrNull { it.severity.rank }
             val band = bandOf(r.frequency)
@@ -444,7 +448,7 @@ class WifiScanner(
                 else -> "?"
             }
             val sec = securityOf(r)
-            val baseTitle = if (r.SSID.isNullOrEmpty()) "(隐藏 SSID)" else r.SSID
+            val baseTitle = if (r.SSID.isNullOrEmpty()) msg(R.string.wifi_hidden_ssid) else r.SSID
             val displayTitle = when {
                 verdict.isWhitelisted -> "${verdict.whitelistedBy!!.name} · $baseTitle"
                 verdict.isBlacklisted -> "${verdict.blacklistedBy.first().name} · $baseTitle"
@@ -460,14 +464,14 @@ class WifiScanner(
                         append("  ·  ").append(r.frequency).append("MHz")
                         append("  ·  ").append(sec)
                         if (oui != null) append("  ·  ").append(oui.vendor)
-                        if (Fingerprint.isRandomMac(r.BSSID)) append("  ·  随机MAC")
-                        if (staleSec > 0) append("  ·  上次看到 ").append(staleSec).append(" 秒前")
+                        if (Fingerprint.isRandomMac(r.BSSID)) append(msg(R.string.wifi_random_mac))
+                        if (staleSec > 0) append(msg(R.string.wifi_last_seen)).append(staleSec).append(msg(R.string.wifi_s_ago))
                     },
                     badge = when {
-                        verdict.isWhitelisted -> "自己设备"
-                        verdict.isBlacklisted -> "重点关注"
-                        worst != null && worst.severity.rank >= Severity.HIGH.rank -> "疑似摄像头"
-                        worst != null && worst.severity.rank >= Severity.MEDIUM.rank -> "待确认"
+                        verdict.isWhitelisted -> msg(R.string.records_my_devices)
+                        verdict.isBlacklisted -> msg(R.string.common_watch)
+                        worst != null && worst.severity.rank >= Severity.HIGH.rank -> msg(R.string.wifi_possible_camera)
+                        worst != null && worst.severity.rank >= Severity.MEDIUM.rank -> msg(R.string.wifi_review)
                         else -> null
                     },
                     severity = if (verdict.isWhitelisted) Severity.INFO else (worst?.severity ?: Severity.INFO),
@@ -475,7 +479,7 @@ class WifiScanner(
                     fraction = rssiFraction(r.level),
                     selectable = true,
                     evidence = buildList {
-                        verdict.whitelistedBy?.let { add("命中用户白名单「${it.name}」（${it.summaryFields()}），已跳过报警") }
+                        verdict.whitelistedBy?.let { add(msg(R.string.wifi_matched_my_devices_alert_suppressed, it.name, it.summaryFields())) }
                         addAll(hits.map { it.evidence })
                         addAll(deviceFindings.firstOrNull { it.fromUserRule }?.evidence.orEmpty())
                     },
@@ -496,8 +500,8 @@ class WifiScanner(
             rows.add(
                 RowItem(
                     id = "p2p:${p.deviceAddress}",
-                    title = p.deviceName?.ifBlank { "(无名 Wi-Fi Direct 设备)" } ?: "(无名 Wi-Fi Direct 设备)",
-                    subtitle = "Wi-Fi Direct 对端 · ${p.deviceAddress}",
+                    title = p.deviceName?.ifBlank { msg(R.string.wifi_unnamed_wi_fi_direct_device) } ?: msg(R.string.wifi_unnamed_wi_fi_direct_device),
+                    subtitle = msg(R.string.wifi_wi_fi_direct_peer, p.deviceAddress),
                     badge = "Wi-Fi Direct",
                     severity = worst?.severity ?: Severity.LOW,
                     trailing = null,
@@ -509,9 +513,9 @@ class WifiScanner(
                     key = "p2p:${p.deviceAddress}",
                     severity = if (worst != null) worst.severity else Severity.LOW,
                     confidence = worst?.confidence ?: 30,
-                    title = "检测到 Wi-Fi Direct 设备：${p.deviceName?.ifBlank { "无名" } ?: "无名"}",
-                    detail = "该设备用点对点直连（P2P）工作，不会出现在你所在的局域网里，" +
-                        "常见于行车记录仪、运动相机、部分廉价 IPC。地址 ${p.deviceAddress}。",
+                    title = msg(R.string.wifi_wi_fi_direct_device, p.deviceName?.ifBlank { msg(R.string.wifi_unnamed) } ?: msg(R.string.wifi_unnamed)),
+                    detail = msg(R.string.wifi_this_device_uses_a_peer_to) +
+                        msg(R.string.wifi_dashcams_action_cameras_and_some_ip, p.deviceAddress),
                     module = id,
                     evidence = hits.map { it.evidence },
                 )
@@ -526,14 +530,14 @@ class WifiScanner(
                     // 环境拥挤度属于背景信息，只展示不计分，避免密集热点环境下风险分虚高
                     severity = Severity.INFO,
                     confidence = 55,
-                    title = "2.4G 频段拥挤：${n24} 个 AP，CH$congested 最挤",
-                    detail = "拥挤本身不是威胁，但会显著降低 2.4G 视频/图传质量。",
+                    title = msg(R.string.wifi_busy_ghz_band_aps_busiest_channel, n24, congested),
+                    detail = msg(R.string.wifi_congestion_can_degrade_video_quality_on),
                     module = id,
                 )
             )
         }
         if (results.isEmpty()) {
-            note("扫描列表为空：请确认①定位总开关已打开 ②已授予位置/附近Wi-Fi权限 ③Wi-Fi 已打开")
+            note(msg(R.string.wifi_no_results_check_location_wi_fi))
         }
 
         // 当前连接的是不是开放网络：与"偷拍"无关，但同属隐私风险，单独提示
@@ -549,9 +553,9 @@ class WifiScanner(
                     // 隐私提示，不是偷拍证据：计分会让每个公共 Wi-Fi 都显示"有轻微异常"
                     severity = Severity.INFO,
                     confidence = 62,
-                    title = "当前连接的是未加密的开放网络",
-                    detail = "同一 Wi-Fi 下的其他人可以监听未加密流量。" +
-                        "这本身与摄像头无关，但公共网络下更容易被旁路嗅探，建议不要在此网络登录敏感账号。",
+                    title = msg(R.string.wifi_connected_to_an_open_network),
+                    detail = msg(R.string.wifi_others_on_this_wi_fi_network) +
+                        msg(R.string.wifi_avoid_signing_in_to_sensitive_accounts),
                     module = id,
                 )
             )
@@ -563,40 +567,40 @@ class WifiScanner(
         }
 
         val metrics = listOf(
-            Metric("AP 总数", "${results.size}", "本次扫描可见的 Wi-Fi 热点"),
-            Metric("2.4G / 5G", "$n24 / $n5", if (n6 > 0) "另有 6G $n6 个" else null),
-            Metric("最挤信道", if (n24 > 0) "CH$congested (${ch24[congested]}个)" else "-", "2.4G 重叠计数"),
-            Metric("随机 MAC", "$randomMac", "手机/笔记本隐私地址，非摄像头特征"),
-            Metric("隐藏 SSID", "$hidden", "隐藏 SSID 不必然是摄像头"),
-            Metric("开放网络", "$openCount", "未加密的 AP 数量（含当前所连）"),
+            Metric(msg(R.string.wifi_networks), "${results.size}", msg(R.string.wifi_wi_fi_networks_in_this_scan)),
+            Metric("2.4G / 5G", "$n24 / $n5", if (n6 > 0) msg(R.string.wifi_also_on_ghz, n6) else null),
+            Metric(msg(R.string.wifi_busiest), if (n24 > 0) msg(R.string.wifi_ch, congested, ch24[congested]) else "-", msg(R.string.wifi_ghz_overlaps)),
+            Metric(msg(R.string.wifi_random_mac_label), "$randomMac", msg(R.string.wifi_common_privacy_feature_on_phones_and)),
+            Metric(msg(R.string.wifi_hidden_ssid_label), "$hidden", msg(R.string.wifi_hidden_network_names_alone_do_not)),
+            Metric(msg(R.string.wifi_open_networks), "$openCount", msg(R.string.wifi_unencrypted_networks_including_your_current_connection)),
             Metric(
-                "系统扫描限流",
+                msg(R.string.wifi_scan_throttling),
                 when (throttled) {
-                    true -> "已开启"
-                    false -> "已关闭"
-                    null -> "未知"
+                    true -> msg(R.string.home_enabled)
+                    false -> msg(R.string.wifi_disabled)
+                    null -> msg(R.string.wifi_unknown)
                 },
-                "Android 前台限 2 分钟 4 次；可在开发者选项里关闭",
+                msg(R.string.wifi_android_normally_allows_four_foreground_scans),
             ),
-            Metric("Wi-Fi Direct", "${p2p.size}", "点对点直连设备数"),
+            Metric("Wi-Fi Direct", "${p2p.size}", msg(R.string.wifi_wi_fi_direct_peers)),
         )
 
         val connInfo = conn?.let {
             @Suppress("DEPRECATION")
-            "当前连接：${it.ssid?.trim('"') ?: "?"}  ${it.rssi} dBm  ${it.linkSpeed} Mbps"
+            msg(R.string.wifi_connected_dbm_mbps, it.ssid?.trim('"') ?: "?", it.rssi, it.linkSpeed)
         }
 
         _state.update {
             it.copy(
                 available = true,
                 unavailableReason = null,
-                statusText = if (!it.running) it.statusText
-                else if (resultsAt == 0L) "等待首轮扫描…"
-                else "已扫描 ${results.size} 个 AP · ${(System.currentTimeMillis() - resultsAt) / 1000}s 前更新",
+                statusMessage = if (!it.running) it.statusMessage
+                else if (resultsAt == 0L) UiMessage(R.string.wifi_waiting_for_first_scan)
+                else UiMessage(R.string.wifi_networks_updated_s_ago, results.size, (System.currentTimeMillis() - resultsAt) / 1000),
                 metrics = metrics,
-                barsTitle = "信道占用（2.4G CH1-13 + 5G，条越长越挤）",
+                barsTitle = msg(R.string.wifi_channel_use_ghz_channels_and_ghz),
                 bars = bars,
-                rowsTitle = "附近 Wi-Fi 热点",
+                rowsTitle = msg(R.string.main_nearby_wi_fi_networks),
                 rows = rows,
                 findings = findings,
                 note = connInfo,
@@ -653,14 +657,14 @@ class WifiScanner(
         }
 
         private fun securityOf(r: ScanResult): String {
-            val c = r.capabilities ?: return "未知"
+            val c = r.capabilities ?: return msg(R.string.wifi_unknown)
             return when {
                 c.contains("WPA3") && c.contains("WPA2") -> "WPA2/WPA3"
                 c.contains("WPA3") -> "WPA3"
                 c.contains("WPA2") -> "WPA2"
                 c.contains("WPA") -> "WPA"
-                c.contains("WEP") -> "WEP(已过时)"
-                else -> "开放网络"
+                c.contains("WEP") -> msg(R.string.wifi_wep_obsolete)
+                else -> msg(R.string.wifi_open_networks)
             }
         }
     }

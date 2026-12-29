@@ -8,11 +8,13 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import com.glintwatch.R
+import com.glintwatch.i18n.UiMessage
 
 data class PermSpec(
     val name: String,
-    val label: String,
-    val reason: String,
+    val labelId: Int,
+    val reasonId: Int,
     val minSdk: Int = Build.VERSION_CODES.M,
     val maxSdk: Int = Int.MAX_VALUE,
 )
@@ -26,43 +28,43 @@ object Perms {
     private val ALL = listOf(
         PermSpec(
             Manifest.permission.ACCESS_FINE_LOCATION,
-            "精确位置",
-            "Android 把 Wi-Fi/蓝牙扫描结果归类为位置信息，缺少此权限将拿不到任何扫描列表。",
+            R.string.permission_precise_location,
+            R.string.permission_android_treats_wi_fi_and_some,
         ),
         PermSpec(
             WIFI_NEARBY,
-            "附近 Wi-Fi 设备",
-            "Android 13+ 扫描周边 Wi-Fi 所需的专用权限。",
+            R.string.permission_nearby_wi_fi_devices,
+            R.string.permission_used_for_nearby_wi_fi_discovery,
             minSdk = 33,
         ),
         PermSpec(
             BT_SCAN,
-            "附近蓝牙设备（扫描）",
-            "扫描 BLE 广播，用于发现针孔摄像头/信标。",
+            R.string.permission_bluetooth_scanning,
+            R.string.permission_read_ble_broadcasts_to_look_for,
             minSdk = 31,
         ),
         PermSpec(
             BT_CONNECT,
-            "附近蓝牙设备（连接信息）",
-            "读取蓝牙开关状态与已配对设备名。",
+            R.string.permission_bluetooth_connection,
+            R.string.permission_read_bluetooth_status_and_names_of,
             minSdk = 31,
         ),
         PermSpec(
             Manifest.permission.BLUETOOTH,
-            "蓝牙",
-            "Android 12 以下扫描蓝牙所需权限。",
+            R.string.tracker_bluetooth,
+            R.string.permission_required_for_bluetooth_scanning_before_android,
             maxSdk = 30,
         ),
         PermSpec(
             Manifest.permission.BLUETOOTH_ADMIN,
-            "蓝牙管理",
-            "Android 12 以下发起蓝牙扫描所需权限。",
+            R.string.permission_bluetooth_admin,
+            R.string.permission_required_to_start_bluetooth_scans_before,
             maxSdk = 30,
         ),
         PermSpec(
             Manifest.permission.CAMERA,
-            "相机",
-            "红外灯/镜头反光视觉检测需要预览画面。",
+            R.string.permission_camera,
+            R.string.permission_preview_the_scene_to_check_for,
         ),
     )
 
@@ -144,29 +146,29 @@ object Perms {
 
     /**
      * Wi-Fi 扫描可用性的完整前置条件。
-     * 返回 null 表示可用，否则返回"缺什么"的中文说明。
+     * 返回 null 表示可用，否则返回"缺什么"的本地化说明。
      */
-    fun wifiScanBlocker(ctx: Context): String? {
-        if (!ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI)) return "本机无 Wi-Fi 硬件"
+    fun wifiScanBlocker(ctx: Context): UiMessage? {
+        if (!ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI)) return UiMessage(R.string.permission_this_phone_has_no_wi_fi)
         // Wi-Fi 关着但系统开了"始终允许扫描"（scan-only 模式）时，startScan/getScanResults 照常可用。
         if (!wifiOn(ctx) && airplaneOn(ctx)) {
-            return "飞行模式下系统暂停了 WLAN 扫描：可在飞行模式里手动打开 Wi-Fi（不需要连上任何网络）"
+            return UiMessage(R.string.permission_airplane_mode_paused_wi_fi_scanning)
         }
         if (!wifiOn(ctx) && !scanAlwaysAvailable(ctx)) {
-            return "Wi-Fi 开关未打开，系统「始终允许扫描 WLAN」也关着：打开其中任意一个即可（不需要连上任何网络）"
+            return UiMessage(R.string.permission_turn_on_wi_fi_or_wi)
         }
-        if (!locationServicesOn(ctx)) return "系统「定位服务」总开关未打开：Android 要求开启后才能返回 Wi-Fi 扫描列表"
-        if (missing(ctx).any { it.name == Manifest.permission.ACCESS_FINE_LOCATION }) return "未授予「精确位置」权限"
-        if (Build.VERSION.SDK_INT >= 33 && !granted(ctx, WIFI_NEARBY)) return "未授予「附近 Wi-Fi 设备」权限"
+        if (!locationServicesOn(ctx)) return UiMessage(R.string.permission_turn_on_location_in_system_settings)
+        if (missing(ctx).any { it.name == Manifest.permission.ACCESS_FINE_LOCATION }) return UiMessage(R.string.permission_precise_location_permission_required)
+        if (Build.VERSION.SDK_INT >= 33 && !granted(ctx, WIFI_NEARBY)) return UiMessage(R.string.permission_nearby_wi_fi_devices_permission_required)
         return null
     }
 
-    fun bleBlocker(ctx: Context): String? {
-        if (!ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) return "本机无 BLE 硬件"
-        if (Build.VERSION.SDK_INT >= 31 && !granted(ctx, BT_SCAN)) return "未授予「附近蓝牙设备（扫描）」权限"
-        if (Build.VERSION.SDK_INT >= 31 && !granted(ctx, BT_CONNECT)) return "未授予「附近蓝牙设备（连接信息）」权限"
+    fun bleBlocker(ctx: Context): UiMessage? {
+        if (!ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) return UiMessage(R.string.permission_this_phone_does_not_support_ble)
+        if (Build.VERSION.SDK_INT >= 31 && !granted(ctx, BT_SCAN)) return UiMessage(R.string.permission_bluetooth_scan_permission_required)
+        if (Build.VERSION.SDK_INT >= 31 && !granted(ctx, BT_CONNECT)) return UiMessage(R.string.permission_bluetooth_connection_permission_required)
         if (Build.VERSION.SDK_INT <= 30 && !granted(ctx, Manifest.permission.ACCESS_FINE_LOCATION)) {
-            return "Android 12 以下扫描 BLE 需要「精确位置」权限"
+            return UiMessage(R.string.permission_ble_scanning_requires_precise_location_permission)
         }
         return null
     }

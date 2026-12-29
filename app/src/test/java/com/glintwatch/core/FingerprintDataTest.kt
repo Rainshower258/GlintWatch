@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 指纹库的回归测试：厂家 OUI（MAC 前三字节）来自公开注册表，后缀与热点样例均为合成数据 */
-class FingerprintDataTest {
+class FingerprintDataTest : LocalizedTest() {
 
     @Test
     fun ieeeVerifiedCameraVendorsAreKnown() {

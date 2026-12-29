@@ -2,9 +2,12 @@ package com.glintwatch
 
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.os.StrictMode
 import android.util.Log
 import com.glintwatch.core.AppLog
+import com.glintwatch.i18n.LanguageSettings
+import com.glintwatch.i18n.msg
 
 /**
  * 全局初始化与异常兜底：
@@ -12,14 +15,23 @@ import com.glintwatch.core.AppLog
  * - 任何未捕获异常先同步落盘日志再交给系统默认处理器。
  */
 class GlintWatchApp : Application() {
+    internal lateinit var languages: LanguageSettings
+        private set
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::languages.isInitialized) languages.refresh()
+    }
+
     override fun onCreate() {
         super.onCreate()
+        languages = LanguageSettings(this)
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val logHub = AppLog.init(this, mirrorToLogcat = debuggable)
-        logHub.i("app", "GlintWatch 启动")
+        logHub.i("app", msg(R.string.app_glintwatch_started))
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            if (debuggable) Log.e(TAG, "未捕获异常 thread=${t.name}", e)
+            if (debuggable) Log.e(TAG, msg(R.string.app_uncaught_exception_on_thread, t.name), e)
             logHub.flushCrash(t.name, e)
             prev?.uncaughtException(t, e)
         }

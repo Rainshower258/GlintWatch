@@ -30,27 +30,33 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +65,8 @@ import com.glintwatch.core.Perms
 import com.glintwatch.core.ReportStore
 import com.glintwatch.core.RowItem
 import com.glintwatch.core.RuleListType
+import com.glintwatch.i18n.UiMessage
+import com.glintwatch.i18n.msg
 import com.glintwatch.scan.IrScanner
 import com.glintwatch.scan.LanScanner
 import com.glintwatch.ui.ActionRow
@@ -74,6 +82,7 @@ import com.glintwatch.ui.ModuleScreen
 import com.glintwatch.ui.OverviewScreen
 import com.glintwatch.ui.PillShape
 import com.glintwatch.ui.RecordsScreen
+import com.glintwatch.ui.SettingsDialog
 import com.glintwatch.ui.Sh
 import com.glintwatch.ui.ToggleRow
 import kotlinx.coroutines.Dispatchers
@@ -105,7 +114,9 @@ class MainActivity : ComponentActivity() {
                     onSurface = Sh.Text,
                 ),
             ) {
-                AppRoot(hub)
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    AppRoot(hub)
+                }
             }
         }
     }
@@ -121,11 +132,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val DOCK_ITEMS = listOf(
-    DockItem("home", "巡检", Icons.Outlined.Shield),
-    DockItem("network", "网络", Icons.Outlined.Wifi),
-    DockItem("physical", "物理", Icons.Outlined.Radar),
-    DockItem("records", "记录", Icons.Outlined.Description),
+private val dockItems get() = listOf(
+    DockItem("home", msg(R.string.main_home), Icons.Outlined.Shield),
+    DockItem("network", msg(R.string.main_network), Icons.Outlined.Wifi),
+    DockItem("physical", msg(R.string.main_physical), Icons.Outlined.Radar),
+    DockItem("records", msg(R.string.main_records), Icons.Outlined.Description),
 )
 
 @Composable
@@ -144,16 +155,17 @@ private fun AppRoot(hub: DetectorHub) {
     val target = tracking.target
     val irState by hub.ir.ir.collectAsStateWithLifecycle()
 
-    var dock by remember { mutableStateOf("home") }
-    var networkSub by remember { mutableStateOf(Modules.LAN) }
-    var physicalSub by remember { mutableStateOf(Modules.IR) }
-    var recordsSub by remember { mutableStateOf("rules") }
+    var dock by rememberSaveable { mutableStateOf("home") }
+    var networkSub by rememberSaveable { mutableStateOf(Modules.LAN) }
+    var physicalSub by rememberSaveable { mutableStateOf(Modules.IR) }
+    var recordsSub by rememberSaveable { mutableStateOf("rules") }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
 
     var soundOn by rememberSaveable { mutableStateOf(false) }
     var aggressive by remember { mutableStateOf(hub.lan.aggressive) }
     var lanRounds by remember { mutableStateOf(hub.lan.plannedRounds) }
-    var finderVolume by remember { mutableStateOf(25) }
+    var finderVolume by rememberSaveable { mutableStateOf(25) }
 
     val scope = rememberCoroutineScope()
     var pendingExport by remember { mutableStateOf<(() -> String)?>(null) }
@@ -168,7 +180,7 @@ private fun AppRoot(hub: DetectorHub) {
             } catch (_: IOException) {
                 toast(failure)
             } catch (_: SecurityException) {
-                toast("系统拒绝文件访问")
+                toast(msg(R.string.main_file_access_denied))
             }
         }
     }
@@ -199,15 +211,15 @@ private fun AppRoot(hub: DetectorHub) {
         val load = pendingExport
         pendingExport = null
         if (uri != null && load != null) {
-            performFileAction("保存失败，请重新选择位置") {
+            performFileAction(msg(R.string.main_could_not_save_choose_another_location)) {
                 withContext(Dispatchers.IO) {
                     val content = load()
-                    val stream = ctx.contentResolver.openOutputStream(uri) ?: throw IOException("无法打开写入流")
+                    val stream = ctx.contentResolver.openOutputStream(uri) ?: throw IOException(msg(R.string.main_open_stream_failed))
                     stream.bufferedWriter(Charsets.UTF_8).use { it.write(content) }
                 }
-                toast("已保存到手机")
+                toast(msg(R.string.main_saved_to_device))
             }
-        } else if (uri != null) toast("导出已中断，请重试")
+        } else if (uri != null) toast(msg(R.string.main_export_interrupted_try_again))
     }
 
     fun saveToDevice(name: String, load: () -> String) {
@@ -223,9 +235,9 @@ private fun AppRoot(hub: DetectorHub) {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            ctx.startActivity(Intent.createChooser(intent, "分享文件"))
+            ctx.startActivity(Intent.createChooser(intent, msg(R.string.main_share_file)))
         } catch (e: Exception) {
-            toast("无法分享：${e.message ?: "未找到分享目标"}")
+            toast(msg(R.string.main_could_not_share_file, e.message ?: msg(R.string.main_no_app_available)))
         }
     }
 
@@ -238,16 +250,16 @@ private fun AppRoot(hub: DetectorHub) {
         try {
             ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: android.content.ActivityNotFoundException) {
-            toast("设备未提供此设置页面")
+            toast(msg(R.string.settings_unavailable))
         } catch (_: SecurityException) {
-            toast("系统限制打开此设置页面")
+            toast(msg(R.string.settings_restricted))
         }
     }
 
     fun handleQuickRule(row: RowItem, type: RuleListType) {
         val msg = hub.quickAddRule(
             type = type,
-            name = row.title.substringBefore(" · ").substringBefore("（").take(24),
+            name = row.title.substringBefore(" · ").substringBefore(msg(R.string.open_parenthesis)).take(24),
             ip = row.quickIp,
             port = row.quickPort,
             mac = row.quickMac,
@@ -288,15 +300,15 @@ private fun AppRoot(hub: DetectorHub) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     when (dock) {
-                        "home" -> "寻光哨"
-                        "network" -> "网络排查"
-                        "physical" -> "物理排查"
-                        else -> "名单与记录"
+                        "home" -> msg(R.string.app_name)
+                        "network" -> msg(R.string.network_title)
+                        "physical" -> msg(R.string.main_physical_checks)
+                        else -> msg(R.string.records_title)
                     },
                     color = Sh.Text,
                     fontSize = 20.sp,
@@ -305,11 +317,11 @@ private fun AppRoot(hub: DetectorHub) {
                 )
                 // 右上角紧凑状态胶囊
                 val pillTxt = when {
-                    env.missingPerms.isNotEmpty() -> "缺权限"
-                    runningModules.isNotEmpty() -> "运行中 ${runningModules.size}"
-                    env.wifiConnected -> "Wi-Fi 就绪"
-                    env.hasCellular -> "仅流量"
-                    else -> "离线"
+                    env.missingPerms.isNotEmpty() -> msg(R.string.main_permissions)
+                    runningModules.isNotEmpty() -> msg(R.string.main_active, runningModules.size)
+                    env.wifiConnected -> msg(R.string.main_wi_fi_ready)
+                    env.hasCellular -> msg(R.string.main_mobile_data)
+                    else -> msg(R.string.main_offline)
                 }
                 Text(
                     pillTxt,
@@ -324,6 +336,9 @@ private fun AppRoot(hub: DetectorHub) {
                 )
                 Spacer(Modifier.width(8.dp))
                 HelpPillButton { showGuide = true }
+                IconButton(onClick = { showSettings = true }) {
+                    Icon(Icons.Outlined.Settings, contentDescription = msg(R.string.settings), tint = Sh.Text)
+                }
             }
 
                 Column(
@@ -367,10 +382,10 @@ private fun AppRoot(hub: DetectorHub) {
                     "network" -> {
                         LiquidSegmentBar(
                             items = listOf(
-                                Modules.LAN to "同网设备",
-                                Modules.WIFI to "附近热点",
-                                Modules.BLE to "蓝牙设备",
-                                Modules.CELL to "基站",
+                                Modules.LAN to msg(R.string.main_lan),
+                                Modules.WIFI to msg(R.string.main_wi_fi),
+                                Modules.BLE to msg(R.string.main_bluetooth),
+                                Modules.CELL to msg(R.string.main_cellular),
                             ),
                             selected = networkSub,
                             onSelect = { networkSub = it },
@@ -378,25 +393,25 @@ private fun AppRoot(hub: DetectorHub) {
                         Spacer(Modifier.height(8.dp))
                         when (networkSub) {
                             Modules.LAN -> ModuleScreen(
-                                state = states[Modules.LAN] ?: emptyState(Modules.LAN, "同网摄像头排查"),
-                                guideLine = "仅在自有或获授权 Wi-Fi 下使用，扫满轮数自动停止",
+                                state = states[Modules.LAN] ?: emptyState(Modules.LAN, msg(R.string.main_local_network_check)),
+                                guideLine = msg(R.string.lan_authorization),
                                 onToggle = { hub.toggleModule(Modules.LAN) },
                                 onQuickRule = ::handleQuickRule,
                                 extra = {
                                     ChoiceRow(
-                                        label = "扫描轮数",
-                                        hint = "默认 2 轮即可，扫满自动停止",
+                                        label = msg(R.string.main_scan_rounds),
+                                        hint = msg(R.string.main_two_rounds_are_usually_enough),
                                         choices = LanScanner.ROUND_CHOICES,
                                         selected = lanRounds,
-                                        suffix = " 轮",
+                                        suffix = msg(R.string.round_suffix),
                                     ) { n ->
                                         lanRounds = n
                                         hub.lan.plannedRounds = n
                                     }
                                     Spacer(Modifier.height(10.dp))
                                     ToggleRow(
-                                        label = "深度端口扫描",
-                                        hint = "额外排查 443/8443/8800/9527 等 16 个端口",
+                                        label = msg(R.string.main_extended_port_scan),
+                                        hint = msg(R.string.extended_scan_hint),
                                         checked = aggressive,
                                     ) { v ->
                                         aggressive = v
@@ -406,8 +421,8 @@ private fun AppRoot(hub: DetectorHub) {
                             )
 
                             Modules.WIFI -> ModuleScreen(
-                                state = states[Modules.WIFI] ?: emptyState(Modules.WIFI, "附近 Wi-Fi 热点"),
-                                guideLine = "识别可疑摄像头配网热点与陌生直连设备",
+                                state = states[Modules.WIFI] ?: emptyState(Modules.WIFI, msg(R.string.main_nearby_wi_fi_networks)),
+                                guideLine = msg(R.string.wifi_intro),
                                 onToggle = {
                                     toggleWithPermission(Modules.WIFI)
                                 },
@@ -418,15 +433,15 @@ private fun AppRoot(hub: DetectorHub) {
                                 onQuickRule = ::handleQuickRule,
                                 extra = {
                                     ActionRow(
-                                        "Wi-Fi 设置" to { openSystem(Settings.ACTION_WIFI_SETTINGS) },
-                                        "按信号重排" to { hub.wifi.resortBySignal() },
+                                        msg(R.string.main_wi_fi_settings) to { openSystem(Settings.ACTION_WIFI_SETTINGS) },
+                                        msg(R.string.main_sort_by_signal) to { hub.wifi.resortBySignal() },
                                     )
                                 },
                             )
 
                             Modules.BLE -> ModuleScreen(
-                                state = states[Modules.BLE] ?: emptyState(Modules.BLE, "附近蓝牙广播"),
-                                guideLine = "发现配网中的蓝牙摄像头或未知近距信标",
+                                state = states[Modules.BLE] ?: emptyState(Modules.BLE, msg(R.string.main_nearby_bluetooth_devices)),
+                                guideLine = msg(R.string.ble_intro),
                                 onToggle = {
                                     toggleWithPermission(Modules.BLE)
                                 },
@@ -437,17 +452,17 @@ private fun AppRoot(hub: DetectorHub) {
                                 onQuickRule = ::handleQuickRule,
                                 extra = {
                                     ActionRow(
-                                        "打开蓝牙" to {
+                                        msg(R.string.main_enable_bluetooth) to {
                                             openSystem(BluetoothAdapter.ACTION_REQUEST_ENABLE)
                                         },
-                                        "按信号重排" to { hub.ble.resortBySignal() },
+                                        msg(R.string.main_sort_by_signal) to { hub.ble.resortBySignal() },
                                     )
                                 },
                             )
 
                             Modules.CELL -> ModuleScreen(
-                                state = states[Modules.CELL] ?: emptyState(Modules.CELL, "蜂窝基站信息"),
-                                guideLine = "查看手机当前驻留的运营商基站与频段",
+                                state = states[Modules.CELL] ?: emptyState(Modules.CELL, msg(R.string.main_cell_information)),
+                                guideLine = msg(R.string.cell_intro),
                                 onToggle = {
                                     toggleWithPermission(Modules.CELL)
                                 },
@@ -458,9 +473,9 @@ private fun AppRoot(hub: DetectorHub) {
                     "physical" -> {
                         LiquidSegmentBar(
                             items = listOf(
-                                Modules.IR to "找红外/镜片",
-                                Modules.MAG to "磁场贴墙",
-                                "finder" to "靠近寻踪",
+                                Modules.IR to msg(R.string.main_ir_lenses),
+                                Modules.MAG to msg(R.string.main_magnetic),
+                                "finder" to msg(R.string.main_tracker),
                             ),
                             selected = physicalSub,
                             onSelect = { physicalSub = it },
@@ -478,10 +493,10 @@ private fun AppRoot(hub: DetectorHub) {
                             )
 
                             Modules.MAG -> ModuleScreen(
-                                state = states[Modules.MAG] ?: emptyState(Modules.MAG, "磁场贴墙扫描"),
-                                guideLine = "握住手机中部，贴着插座与摆件缓慢平移",
+                                state = states[Modules.MAG] ?: emptyState(Modules.MAG, msg(R.string.main_magnetic_field_scan)),
+                                guideLine = msg(R.string.mag_intro),
                                 onToggle = { hub.toggleModule(Modules.MAG) },
-                                extra = { ActionRow("重新校准基线" to { hub.mag.recalibrate() }) },
+                                extra = { ActionRow(msg(R.string.main_recalibrate) to { hub.mag.recalibrate() }) },
                             )
 
                             "finder" -> FinderScreen(
@@ -527,17 +542,17 @@ private fun AppRoot(hub: DetectorHub) {
                         onClearSweep = { hub.sweep.clearResults() },
                         onAddRule = {
                             hub.rulesStore.add(it)
-                            toast("已保存到${it.type.label}：${it.name}")
+                            toast(msg(R.string.main_saved_to, it.type.label, it.name))
                         },
                         onDeleteRule = {
                             hub.rulesStore.remove(it)
-                            toast("已删除规则")
+                            toast(msg(R.string.main_rule_deleted))
                         },
                         onFlipRule = { hub.rulesStore.flipType(it) },
                         onSaveReport = { fmt, san ->
-                            performFileAction("报告保存失败，请检查存储空间") {
+                            performFileAction(msg(R.string.report_save_failed)) {
                                 val f = withContext(Dispatchers.IO) { hub.saveReport(fmt, san) }
-                                toast("已生成：${f.name}")
+                                toast(msg(R.string.main_created, f.name))
                             }
                         },
                         onShareReport = { name ->
@@ -546,17 +561,17 @@ private fun AppRoot(hub: DetectorHub) {
                                 if (file.isFile) {
                                     val mime = if (name.endsWith(".json")) "application/json" else "text/markdown"
                                     shareFile(file, mime)
-                                } else toast("报告文件已不存在")
+                                } else toast(msg(R.string.main_report_no_longer_exists))
                             }
                         },
                         onExportReportSaf = { name ->
                             saveToDevice(name) { hub.reportStore.read(name) }
                         },
                         onDeleteReport = { hub.reportStore.delete(it) },
-                        onClearReports = { hub.reportStore.clearAll(); toast("已清空全部报告") },
+                        onClearReports = { hub.reportStore.clearAll(); toast(msg(R.string.main_all_reports_cleared)) },
                         onShareLogs = { san ->
                             val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-                            performFileAction("日志导出失败") {
+                            performFileAction(msg(R.string.main_could_not_export_logs)) {
                                 val f = withContext(Dispatchers.IO) {
                                     hub.logHub.writeExportFile("glintwatch-logs-$stamp.txt", san)
                                 }
@@ -568,14 +583,14 @@ private fun AppRoot(hub: DetectorHub) {
                             saveToDevice("glintwatch-logs-$stamp.txt") { hub.logHub.exportAllText(san) }
                         },
                         onDeleteLogSession = { hub.logHub.deleteSession(it) },
-                        onClearAllLogs = { hub.logHub.clearAll(); toast("已清空全部日志") },
+                        onClearAllLogs = { hub.logHub.clearAll(); toast(msg(R.string.main_all_logs_cleared)) },
                     )
                 }
             }
         }
 
         FloatingGlassDock(
-            items = DOCK_ITEMS,
+            items = dockItems,
             selected = dock,
             onSelect = { dock = it },
             modifier = Modifier
@@ -584,27 +599,32 @@ private fun AppRoot(hub: DetectorHub) {
         )
     }
 
+    if (showSettings) {
+        val languages = (ctx.applicationContext as GlintWatchApp).languages
+        SettingsDialog(languages.selected, languages::select) { showSettings = false }
+    }
+
     if (showGuide) {
         val (title, tips) = when (dock) {
-            "home" -> "怎么快速排查房间" to listOf(
-                "1. 在自有或获授权的 Wi-Fi 下，点「一键快速排查」筛一遍常见联网摄像头。",
-                "2. 再进「物理 → 找红外/镜片」，关灯扫插座、烟感、路由器与床对面摆件。",
-                "3. 手机查不到纯离线无红外 SD 卡设备；发现可疑物请保留现场，勿遮挡或拆卸消防、电气设施。",
+            "home" -> msg(R.string.main_how_to_check_a_room) to listOf(
+                msg(R.string.guide_home_step_1),
+                msg(R.string.guide_home_step_2),
+                msg(R.string.guide_home_step_3),
             )
-            "network" -> "网络排查小贴士" to listOf(
-                "1. 「同网设备」仅用于自有或获管理员授权的局域网，无需外网。",
-                "2. 扫出自己或酒店已知设备，点「标为自己设备」即可跳过报警。",
-                "3. 扫出陌生热点或蓝牙广播，点「去寻踪」就能边走边找位置。",
+            "network" -> msg(R.string.main_network_tips) to listOf(
+                msg(R.string.guide_network_step_1),
+                msg(R.string.guide_network_step_2),
+                msg(R.string.guide_network_step_3),
             )
-            "physical" -> "物理排查小贴士" to listOf(
-                "1. 红外模式请全黑使用，优先选「前摄红外」；可用电视/风扇遥控器长按测试镜头。",
-                "2. 手电反光下螺丝与玻璃也会反光，左右轻移手机看亮斑是否来自小孔。",
-                "3. 磁场扫描请握住手机中部，避开自带扬声器磁铁。",
+            "physical" -> msg(R.string.physical_tips) to listOf(
+                msg(R.string.guide_physical_step_1),
+                msg(R.string.guide_physical_step_2),
+                msg(R.string.guide_physical_step_3),
             )
-            else -> "名单与记录说明" to listOf(
-                "1. 添加名单时只需填 IP、端口、MAC 前缀或关键词中的任意一项。",
-                "2. 扫描报告可留证分享；导出时默认开启脱敏，自动隐藏真实热点与完整地址。",
-                "3. 运行日志默认全保留（20 MB 上限自动保护），可随时单条删除或一键清空。",
+            else -> msg(R.string.main_lists_and_records) to listOf(
+                msg(R.string.guide_records_step_1),
+                msg(R.string.guide_records_step_2),
+                msg(R.string.guide_records_step_3),
             )
         }
         GuideDialog(title = title, tips = tips) { showGuide = false }
@@ -614,5 +634,5 @@ private fun AppRoot(hub: DetectorHub) {
 private fun emptyState(id: String, title: String) = com.glintwatch.core.ModuleUiState(
     id = id,
     title = title,
-    statusText = "未启动",
+    statusMessage = UiMessage(R.string.main_idle),
 )

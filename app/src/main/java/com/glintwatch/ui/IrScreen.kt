@@ -37,8 +37,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.glintwatch.R
 import com.glintwatch.core.GlintDetector
 import com.glintwatch.core.Severity
+import com.glintwatch.i18n.msg
 import com.glintwatch.scan.IrScanner
 
 /** 显示相机预览、光点分布、检测灵敏度和曝光控制。 */
@@ -59,25 +61,25 @@ fun IrScreen(
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("红外与镜片检测", color = Sh.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(msg(R.string.camera_ir_and_lens_check), color = Sh.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        if (st.mode == IrScanner.Mode.GLINT) "贴近可疑小孔 20–40 cm 缓慢晃动找反光"
-                        else "关灯后缓慢扫过插座、烟感与摆件",
+                        if (st.mode == IrScanner.Mode.GLINT) msg(R.string.camera_reflection_hint)
+                        else msg(R.string.camera_ir_hint),
                         color = Sh.Dim,
                         fontSize = 11.sp,
                     )
                 }
                 Spacer(Modifier.width(8.dp))
                 if (st.running) {
-                    GlassSecondaryButton("停止") { onToggle() }
+                    GlassSecondaryButton(msg(R.string.module_stop)) { onToggle() }
                 } else {
-                    GlassPrimaryButton("启动镜头") { onToggle() }
+                    GlassPrimaryButton(msg(R.string.camera_start_camera)) { onToggle() }
                 }
             }
             if (!st.available) {
                 Spacer(Modifier.height(6.dp))
-                Text(st.unavailableReason ?: "相机暂不可用", color = Sh.of(Severity.HIGH), fontSize = 11.sp)
+                Text(st.unavailableReason?.render() ?: msg(R.string.camera_unavailable), color = Sh.of(Severity.HIGH), fontSize = 11.sp)
             }
             Spacer(Modifier.height(10.dp))
 
@@ -113,7 +115,7 @@ fun IrScreen(
                         },
                     )
                 } else {
-                    Text("点击「启动镜头」开始排查", color = Sh.Dim, fontSize = 12.sp)
+                    Text(msg(R.string.camera_tap_start_camera_to_begin), color = Sh.Dim, fontSize = 12.sp)
                 }
 
                 // 顶部柔和状态胶囊
@@ -133,9 +135,9 @@ fun IrScreen(
                 ) {
                     Text(
                         when {
-                            st.alert && st.mode == IrScanner.Mode.GLINT -> "发现镜面反光点 · 对比 ${st.contrast}"
-                            st.alert -> "发现可疑红外光点 · 峰值 ${st.maxBlock}"
-                            st.overexposed -> "画面过亮，请关灯或切自动曝光"
+                            st.alert && st.mode == IrScanner.Mode.GLINT -> msg(R.string.camera_reflection_contrast, st.contrast)
+                            st.alert -> msg(R.string.camera_possible_ir_light_peak, st.maxBlock)
+                            st.overexposed -> msg(R.string.camera_overexposed)
                             else -> st.status
                         },
                         color = if (st.overexposed) Color(0xFF0A0F17) else Sh.Text,
@@ -157,9 +159,9 @@ fun IrScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     listOf(
-                        IrScanner.Mode.IR_FRONT to "前摄红外",
-                        IrScanner.Mode.IR_BACK to "后摄红外",
-                        IrScanner.Mode.GLINT to "手电反光",
+                        IrScanner.Mode.IR_FRONT to msg(R.string.camera_front_ir),
+                        IrScanner.Mode.IR_BACK to msg(R.string.camera_rear_ir),
+                        IrScanner.Mode.GLINT to msg(R.string.mode_flashlight),
                     ).forEach { (m, label) ->
                         val sel = st.mode == m
                         Box(
@@ -186,7 +188,7 @@ fun IrScreen(
         // 灵敏度 + 迷你 16×12 热点图并排卡片
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("检测灵敏度", color = Sh.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text(msg(R.string.camera_sensitivity), color = Sh.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     GlintDetector.Sensitivity.values().forEach { s ->
@@ -256,19 +258,19 @@ fun IrScreen(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        if (st.alert) "热点图白框已锁定最亮点" else "16×12 传感器亮度点阵",
+                        if (st.alert) msg(R.string.camera_hotspot_hint) else msg(R.string.brightness_grid),
                         color = if (st.alert) Sh.of(Severity.HIGH) else Sh.Text,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        "峰值 ${st.maxBlock} · 背景 ${st.medianBlock} · 对比 +${st.contrast}",
+                        msg(R.string.camera_peak_background_contrast, st.maxBlock, st.medianBlock, st.contrast),
                         color = Sh.Dim,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                     )
                     Text(
-                        "ISO ${st.iso} · ${if (st.gain <= 0.01f) "自动曝光" else "%.0f ms".format(st.exposureMs)} · %.0f fps".format(st.fps),
+                        "ISO ${st.iso} · ${if (st.gain <= 0.01f) msg(R.string.camera_auto_exposure) else "%.0f ms".format(st.exposureMs)} · %.0f fps".format(st.fps),
                         color = Sh.Dim,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
@@ -285,26 +287,26 @@ fun IrScreen(
                     .clickable { showAdvanced = !showAdvanced },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("高级：手动曝光与增益", color = Sh.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                Text(if (showAdvanced) "收起" else "展开", color = Sh.Dim, fontSize = 11.sp)
+                Text(msg(R.string.camera_advanced_exposure_and_gain), color = Sh.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                Text(if (showAdvanced) msg(R.string.home_collapse) else msg(R.string.home_expand), color = Sh.Dim, fontSize = 11.sp)
             }
             if (showAdvanced) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "默认最左自动曝光已适合绝大多数暗房；仅在极微弱红外灯时再向右微调。",
+                    msg(R.string.camera_gain_hint),
                     color = Sh.Dim,
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("自动", color = Sh.Dim, fontSize = 10.sp)
+                    Text(msg(R.string.camera_auto), color = Sh.Dim, fontSize = 10.sp)
                     Slider(
                         value = st.gain,
                         onValueChange = onGain,
                         colors = SliderDefaults.colors(thumbColor = Sh.PrimaryBtn, activeTrackColor = Sh.Accent),
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                     )
-                    Text("最长曝光", color = Sh.Dim, fontSize = 10.sp)
+                    Text(msg(R.string.camera_longest_exposure), color = Sh.Dim, fontSize = 10.sp)
                 }
             }
         }

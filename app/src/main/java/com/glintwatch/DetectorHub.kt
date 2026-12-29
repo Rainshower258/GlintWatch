@@ -5,9 +5,9 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
-import android.os.SystemClock
-import com.glintwatch.core.WifiTargetSamples
 import android.os.Build
+import android.os.SystemClock
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import com.glintwatch.core.AppLog
 import com.glintwatch.core.CustomRule
@@ -25,11 +25,9 @@ import com.glintwatch.core.ReportStore
 import com.glintwatch.core.RiskSummary
 import com.glintwatch.core.RuleListType
 import com.glintwatch.core.Score
-import kotlinx.coroutines.flow.drop
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.glintwatch.core.WifiTargetSamples
+import com.glintwatch.i18n.AppText
+import com.glintwatch.i18n.msg
 import com.glintwatch.scan.BleScanner
 import com.glintwatch.scan.CellScanner
 import com.glintwatch.scan.FingerprintSweep
@@ -48,10 +46,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** 寻踪目标 */
 data class RadarTarget(val kind: String, val id: String, val label: String)
@@ -70,15 +73,15 @@ data class EnvInfo(
     /** Wi-Fi 关着时系统仍允许扫描（scan-only 模式），Wi-Fi 模块照常可用 */
     val scanAlways: Boolean = false,
     val locationOn: Boolean = false,
-    val missingPerms: List<String> = emptyList(),
+    val missingPerms: List<Int> = emptyList(),
 ) {
     val label: String
         get() = when {
-            wifiConnected && hasInternet -> "公共/家庭 Wi-Fi（可上网）"
-            wifiConnected && !hasInternet -> "Wi-Fi 已连接（无外网，仍可扫局域网）"
-            hasCellular && hasInternet -> "移动数据（流量）"
-            hasCellular -> "移动网络（无数据）"
-            else -> "无网络（离线模式）"
+            wifiConnected && hasInternet -> msg(R.string.hub_wi_fi_with_internet)
+            wifiConnected && !hasInternet -> msg(R.string.hub_wi_fi_without_internet_local_checks)
+            hasCellular && hasInternet -> msg(R.string.hub_mobile_data)
+            hasCellular -> msg(R.string.hub_cellular_without_data)
+            else -> msg(R.string.hub_offline)
         }
 }
 
@@ -121,10 +124,14 @@ class DetectorHub(private val app: Application) {
     private val _requests = MutableStateFlow(ModuleControl.Requests())
     val requests = _requests.asStateFlow()
 
+    private val language = snapshotFlow { AppText.current }
+
     /** 模块 id -> 状态 */
     val states: StateFlow<Map<String, ModuleUiState>> =
         combine(listOf(wifi.state, ble.state, lan.state, cell.state, mag.state, ir.state)) { arr ->
             arr.associateBy { it.id }
+        }.combine(language) { states, _ ->
+            states.mapValues { (id, state) -> state.copy(title = byId.getValue(id).title) }
         }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /** 当前实际正在运行的模块 ID 集合 */
@@ -144,7 +151,7 @@ class DetectorHub(private val app: Application) {
 
     /** 全部证据（含一键快扫）汇总后的风险评分 */
     val summary: StateFlow<RiskSummary> = allFindings
-        .map { Score.overall(it) }
+        .combine(language) { findings, _ -> Score.overall(findings) }
         .stateIn(scope, SharingStarted.Eagerly, Score.overall(emptyList()))
 
     private val _env = MutableStateFlow(EnvInfo())
@@ -207,8 +214,8 @@ class DetectorHub(private val app: Application) {
         return when (res) {
             is CustomRulesEngine.CreateResult.Ok -> {
                 rulesStore.add(res.rule)
-                logHub.i("rules", "快捷加入${type.label}：${res.rule.name}（${res.rule.summaryFields()}）")
-                "已标为${if (type == RuleListType.WHITELIST) "自己设备" else "重点关注"}：${res.rule.name}"
+                logHub.i("rules", msg(R.string.hub_added_to, type.label, res.rule.name, res.rule.summaryFields()))
+                msg(R.string.hub_rule_added, type.label, res.rule.name)
             }
             is CustomRulesEngine.CreateResult.Err -> res.message
         }
@@ -237,7 +244,7 @@ class DetectorHub(private val app: Application) {
 
     fun saveReport(format: String = "md", sanitize: Boolean = true): File {
         val file = reportStore.save(buildReportSnapshot(), format, sanitize)
-        logHub.i("report", "已生成扫描报告：${file.name}（脱敏=$sanitize）")
+        logHub.i("report", msg(R.string.hub_report_created_redacted, file.name, sanitize))
         return file
     }
 
@@ -276,19 +283,19 @@ class DetectorHub(private val app: Application) {
         var validUntilUs: Long? = null
         val rssi = when (target.kind) {
             Modules.BLE -> {
-                if (!ble.state.value.running) return lost("蓝牙扫描未运行")
-                val latest = ble.latest(target.id) ?: return lost("未收到目标广播，提示音已暂停")
+                if (!ble.state.value.running) return lost(msg(R.string.hub_bluetooth_scan_is_off))
+                val latest = ble.latest(target.id) ?: return lost(msg(R.string.hub_no_broadcasts_received_beeps_paused))
                 if (latest.second > BLE_TARGET_LOST_MS) {
-                    return lost("已 ${latest.second / 1000} 秒没收到目标广播，提示音已暂停")
+                    return lost(msg(R.string.hub_no_broadcast_for_seconds_beeps_paused, latest.second / 1000))
                 }
                 latest.first
             }
             Modules.WIFI -> {
-                if (!wifi.state.value.running) return lost("Wi-Fi 扫描未运行")
+                if (!wifi.state.value.running) return lost(msg(R.string.hub_wi_fi_scan_is_off))
                 val result = wifi.lastResults.firstOrNull { it.BSSID == target.id }
-                    ?: return lost("最近一次扫描未发现目标热点，提示音已暂停")
+                    ?: return lost(msg(R.string.hub_target_missing_from_the_latest_wi))
                 when (wifiSamples.check(result.timestamp, SystemClock.elapsedRealtimeNanos() / 1000)) {
-                    WifiTargetSamples.Status.EXPIRED -> return lost("没有 5 秒内的新读数，提示音已暂停")
+                    WifiTargetSamples.Status.EXPIRED -> return lost(msg(R.string.hub_no_new_reading_in_the_last))
                     WifiTargetSamples.Status.UNCHANGED -> {
                         // 同一有效读数可在其原有时限内恢复提示，但不能重复加入曲线。
                         _tracking.value = previous.copy(lostReason = null,
@@ -392,7 +399,7 @@ class DetectorHub(private val app: Application) {
             try {
                 d.close()
             } catch (e: RuntimeException) {
-                AppLog.e(d.id, "释放模块资源失败", e)
+                AppLog.e(d.id, msg(R.string.hub_could_not_release_module_resources), e)
             }
         }
         scope.cancel()
@@ -436,7 +443,7 @@ class DetectorHub(private val app: Application) {
             wifiSwitchOn = Perms.wifiOn(app),
             scanAlways = Perms.scanAlwaysAvailable(app),
             locationOn = Perms.locationServicesOn(app),
-            missingPerms = Perms.missing(app).map { it.label },
+            missingPerms = Perms.missing(app).map { it.labelId },
         )
     }
 

@@ -1,16 +1,22 @@
 package com.glintwatch.core
 
+import com.glintwatch.R
+import com.glintwatch.i18n.UiMessage
+import com.glintwatch.i18n.msg
+
 /**
  * 统一的数据模型：所有侦测模块都把自己的结果折算成 [ModuleUiState]，
  * 这样界面层只需要一套通用渲染逻辑，模块之间互不耦合。
  */
 
-enum class Severity(val label: String, val weight: Double) {
-    INFO("信息", 0.0),
-    LOW("提示", 8.0),
-    MEDIUM("可疑", 22.0),
-    HIGH("高度可疑", 42.0),
-    CRITICAL("强证据", 62.0);
+enum class Severity(private val labelId: Int, val weight: Double) {
+    INFO(R.string.risk_info, 0.0),
+    LOW(R.string.risk_notice, 8.0),
+    MEDIUM(R.string.risk_possible_match, 22.0),
+    HIGH(R.string.home_suspicious, 42.0),
+    CRITICAL(R.string.risk_strong_evidence, 62.0);
+
+    val label: String get() = msg(labelId)
 
     /** 数值越大风险越高（INFO=0 … CRITICAL=4），供排序与筛选统一比较 */
     val rank: Int get() = ordinal
@@ -82,8 +88,8 @@ data class ModuleUiState(
     /** 用户已开启但因蓝牙关闭/缺权限等原因处于等待恢复态，按钮应显示「取消等待」 */
     val waiting: Boolean = false,
     val available: Boolean = true,
-    val statusText: String = "未启动",
-    val unavailableReason: String? = null,
+    val statusMessage: UiMessage = UiMessage(R.string.main_idle),
+    val unavailableReason: UiMessage? = null,
     val metrics: List<Metric> = emptyList(),
     val barsTitle: String? = null,
     val bars: List<Bar> = emptyList(),
@@ -95,7 +101,9 @@ data class ModuleUiState(
     val tick: Long = 0,
     /** 原始可读日志（真机排障用） */
     val log: List<String> = emptyList(),
-)
+) {
+    val statusText: String get() = statusMessage.render()
+}
 
 /** 各模块 ID 常量 */
 object Modules {
@@ -145,19 +153,19 @@ object Score {
         }
         val score = total.coerceIn(0.0, 100.0).toInt()
         val label = when {
-            score >= 65 -> "发现需核实的设备线索"
-            score >= 38 -> "发现较多设备线索"
-            score >= 18 -> "存在可疑信号线索"
-            score >= 6 -> "有轻微信号提示"
-            else -> "未发现明显异常"
+            score >= 65 -> msg(R.string.risk_device_findings_need_review)
+            score >= 38 -> msg(R.string.risk_several_device_findings)
+            score >= 18 -> msg(R.string.risk_possible_signal_matches)
+            score >= 6 -> msg(R.string.risk_minor_signal_activity)
+            else -> msg(R.string.risk_no_obvious_anomalies)
         }
         val detail = when {
-            score >= 65 -> "至少一个模块检测到高匹配度设备线索，仅凭信号不能判定偷拍，请结合现场人工核实。"
-            score >= 38 -> "多项信号指向同类设备特征，建议结合物理位置逐个核实。"
-            score >= 18 -> "存在值得注意的信号，也可能是邻近房间或公共设施，请人工辨别。"
-            score >= 6 -> "仅有弱信号或偶发提示，通常属于正常环境背景。"
-            userRuleHits.isNotEmpty() -> "未发现独立摄像头线索；有 ${userRuleHits.size} 条命中你自定义的关注名单（已单独列出）。"
-            else -> "当前已启用的模块未发现明显线索（未运行模块不代表安全）。"
+            score >= 65 -> msg(R.string.risk_at_least_one_module_found_a)
+            score >= 38 -> msg(R.string.risk_several_signals_point_to_similar_devices)
+            score >= 18 -> msg(R.string.risk_some_signals_merit_a_closer_look)
+            score >= 6 -> msg(R.string.risk_only_weak_or_occasional_signals_were)
+            userRuleHits.isNotEmpty() -> msg(R.string.risk_no_independent_camera_findings_watchlist_matches, userRuleHits.size)
+            else -> msg(R.string.risk_no_clear_findings_from_active_modules)
         }
         val top = (userRuleHits + independent).take(8)
         return RiskSummary(score, label, detail, top)

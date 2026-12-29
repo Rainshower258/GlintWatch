@@ -1,10 +1,14 @@
 package com.glintwatch.core
 
-import java.net.DatagramPacket
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import com.glintwatch.R
+import com.glintwatch.i18n.msg
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.DatagramPacket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -20,8 +24,6 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** 子网范围校验与当前物理网络上的设备发现。 */
 object Net {
@@ -215,7 +217,7 @@ object Net {
     suspend fun tcpVerifyOpen(lan: LocalNet, host: String, port: Int, timeoutMs: Int = 600): Boolean = withContext(Dispatchers.IO) {
         val ok = tcpOpen(lan, host, port, timeoutMs) != null
         if (!ok) {
-            AppLog.w("net", "过滤并发假阳性端口: $host:$port（二次复核不通）")
+            AppLog.w("net", msg(R.string.net_discarded_unconfirmed_port_after_recheck, host, port))
         }
         ok
     }
@@ -406,7 +408,7 @@ object Net {
                 append("MAN: \"ssdp:discover\"\r\n")
                 append("MX: 2\r\n")
                 append("ST: ssdp:all\r\n")
-                append("USER-AGENT: GlintWatch/1.0 UPnP/1.1\r\n")
+                append("USER-AGENT: GlintWatch/1.1 UPnP/1.1\r\n")
                 append("\r\n")
             }.toByteArray(Charsets.ISO_8859_1)
             socket.send(DatagramPacket(msg, msg.size, group, 1900))

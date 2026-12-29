@@ -8,7 +8,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
-class LogHubTest {
+class LogHubTest : LocalizedTest() {
 
     @get:Rule
     val tmp = TemporaryFolder()

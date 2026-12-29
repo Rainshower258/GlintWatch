@@ -9,27 +9,31 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import androidx.core.content.ContextCompat
-import androidx.core.util.isNotEmpty
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
+import androidx.core.util.isNotEmpty
+import com.glintwatch.R
 import com.glintwatch.core.AppLog
 import com.glintwatch.core.Bar
 import com.glintwatch.core.Crash
 import com.glintwatch.core.CustomRule
 import com.glintwatch.core.CustomRulesEngine
 import com.glintwatch.core.Detector
-import com.glintwatch.core.Fingerprint
 import com.glintwatch.core.Finding
-import com.glintwatch.core.radioFindings
+import com.glintwatch.core.Fingerprint
 import com.glintwatch.core.Hit
 import com.glintwatch.core.MatchSubject
 import com.glintwatch.core.Metric
 import com.glintwatch.core.ModuleUiState
 import com.glintwatch.core.Modules
+import com.glintwatch.core.OuiData
 import com.glintwatch.core.Perms
 import com.glintwatch.core.RowItem
 import com.glintwatch.core.Severity
+import com.glintwatch.core.radioFindings
+import com.glintwatch.i18n.UiMessage
+import com.glintwatch.i18n.msg
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +54,7 @@ class BleScanner(
 ) : Detector {
 
     override val id = Modules.BLE
-    override val title = "BLE 蓝牙广播"
+    override val title get() = msg(R.string.ble_bluetooth_broadcasts)
 
     data class BleDev(
         val address: String,
@@ -128,12 +132,12 @@ class BleScanner(
 
         override fun onScanFailed(errorCode: Int) {
             lastError = when (errorCode) {
-                SCAN_FAILED_ALREADY_STARTED -> "已有扫描在运行"
-                SCAN_FAILED_APPLICATION_REGISTRATION_FAILED -> "应用注册失败，请重启蓝牙后重试"
-                SCAN_FAILED_FEATURE_UNSUPPORTED -> "本机不支持该扫描参数"
-                SCAN_FAILED_INTERNAL_ERROR -> "蓝牙栈内部错误"
-                SCAN_FAILED_SCANNING_TOO_FREQUENTLY -> "扫描过于频繁，被系统限流"
-                else -> "扫描失败 (code=$errorCode)"
+                SCAN_FAILED_ALREADY_STARTED -> msg(R.string.ble_scan_already_running)
+                SCAN_FAILED_APPLICATION_REGISTRATION_FAILED -> msg(R.string.ble_registration_failed_restart_bluetooth_and_try)
+                SCAN_FAILED_FEATURE_UNSUPPORTED -> msg(R.string.ble_unsupported_scan_settings)
+                SCAN_FAILED_INTERNAL_ERROR -> msg(R.string.ble_internal_bluetooth_error)
+                SCAN_FAILED_SCANNING_TOO_FREQUENTLY -> msg(R.string.ble_scanning_too_often_android_has_limited)
+                else -> msg(R.string.ble_scan_failed_code, errorCode)
             }
             note(lastError!!)
             scanning = false
@@ -165,7 +169,7 @@ class BleScanner(
                 label = oui.vendor,
                 severity = oui.kind.risk,
                 confidence = (oui.confidence - 15).coerceAtLeast(20),
-                evidence = "BLE 地址前缀 ${Fingerprint.ouiOf(addr)} 属于 ${oui.vendor}（${oui.kind.label}）",
+                evidence = msg(R.string.ble_ble_address_prefix_belongs_to, Fingerprint.ouiOf(addr), oui.vendor, oui.kind.label),
             )
         }
         for (u in services) {
@@ -174,17 +178,17 @@ class BleScanner(
                 label = su.name,
                 severity = su.severity,
                 confidence = su.confidence,
-                evidence = "广播了服务 UUID $u（${su.name}，来源：${su.src}）",
+                evidence = msg(R.string.ble_advertised_service_uuid_source, u, su.name, su.src),
             )
         }
         if (companyId != null) {
             val c = Fingerprint.company(companyId)
             if (c != null) {
                 hits += Hit(
-                    label = "厂商: ${c.name}",
+                    label = msg(R.string.ble_vendor, c.name),
                     severity = c.severity,
                     confidence = if (c.severity == Severity.INFO) 30 else c.confidence,
-                    evidence = "广播厂商 ID 0x%04X = ${c.name}".format(companyId),
+                    evidence = msg(R.string.ble_manufacturer_id_x, c.name, companyId),
                 )
             }
         }
@@ -232,7 +236,7 @@ class BleScanner(
                 when (intent?.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
                     BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> haltForAdapterOff()
                     BluetoothAdapter.STATE_ON -> if (wanted && job?.isActive != true) {
-                        note("系统蓝牙已打开，自动恢复扫描")
+                        note(msg(R.string.ble_bluetooth_on_resuming_scan))
                         beginScan()
                     }
                 }
@@ -251,7 +255,7 @@ class BleScanner(
         try {
             adapter?.bluetoothLeScanner?.stopScan(callback)
         } catch (_: SecurityException) {
-            note("蓝牙权限已撤回，停止本地监听")
+            note(msg(R.string.ble_bluetooth_permission_revoked_listening_stopped))
         } catch (_: IllegalStateException) {
             // 蓝牙已关闭时系统可能先释放扫描器。
         }
@@ -268,14 +272,14 @@ class BleScanner(
             order.clear()
         }
         snapshot = emptyMap()
-        note("系统蓝牙已关闭，扫描暂停")
+        note(msg(R.string.ble_bluetooth_off_scan_paused))
         _state.update {
             it.copy(
                 running = false,
                 waiting = wanted,
                 available = false,
-                unavailableReason = "系统蓝牙对应用不可用（关闭了蓝牙，或开了飞行模式）：打开蓝牙后会自动恢复扫描",
-                statusText = if (wanted) "等待蓝牙打开…" else "蓝牙关闭",
+                unavailableReason = UiMessage(R.string.ble_bluetooth_is_off_or_unavailable_in),
+                statusMessage = if (wanted) UiMessage(R.string.ble_waiting_for_bluetooth) else UiMessage(R.string.ble_bluetooth_off),
                 rows = emptyList(),
                 bars = emptyList(),
                 findings = emptyList(),
@@ -304,7 +308,7 @@ class BleScanner(
                     if (!on && job != null) {
                         haltForAdapterOff()
                     } else if (on && job?.isActive != true) {
-                        note("蓝牙恢复可用，自动恢复扫描")
+                        note(msg(R.string.ble_bluetooth_available_resuming_scan))
                         beginScan()
                     }
                 }
@@ -329,8 +333,8 @@ class BleScanner(
                     running = false,
                     waiting = wanted,
                     available = false,
-                    unavailableReason = blocker ?: "无法获取蓝牙适配器",
-                    statusText = "不可用",
+                    unavailableReason = blocker ?: UiMessage(R.string.ble_bluetooth_adapter_unavailable),
+                    statusMessage = UiMessage(R.string.report_unavailable),
                 )
             }
             return
@@ -338,7 +342,7 @@ class BleScanner(
         val enabled = try {
             a.isEnabled
         } catch (_: SecurityException) {
-            scanUnavailable("缺少读取蓝牙状态的权限")
+            scanUnavailable(UiMessage(R.string.ble_permission_required_to_read_bluetooth_status))
             return
         }
         if (!enabled) {
@@ -347,8 +351,8 @@ class BleScanner(
                     running = false,
                     waiting = wanted,
                     available = false,
-                    unavailableReason = "蓝牙未打开：打开蓝牙后会自动开始扫描（无需配对）",
-                    statusText = if (wanted) "等待蓝牙打开…" else "蓝牙关闭",
+                    unavailableReason = UiMessage(R.string.ble_turn_on_bluetooth_to_start_scanning),
+                    statusMessage = if (wanted) UiMessage(R.string.ble_waiting_for_bluetooth) else UiMessage(R.string.ble_bluetooth_off),
                 )
             }
             return
@@ -360,21 +364,21 @@ class BleScanner(
                 .build()
             val scanner = a.bluetoothLeScanner
             if (scanner == null) {
-                scanUnavailable("蓝牙扫描器暂不可用")
+                scanUnavailable(UiMessage(R.string.ble_bluetooth_scanner_unavailable))
                 return
             }
             scanner.startScan(null, settings, callback)
             scanning = true
             lastError = null
-            note("BLE 扫描已启动 (LOW_LATENCY)")
+            note(msg(R.string.ble_ble_scan_started_low_latency))
         } catch (_: SecurityException) {
-            scanUnavailable("缺少蓝牙扫描权限")
+            scanUnavailable(UiMessage(R.string.ble_bluetooth_scan_permission_required))
             return
         } catch (e: IllegalStateException) {
-            scanUnavailable("蓝牙扫描器暂不可用")
+            scanUnavailable(UiMessage(R.string.ble_bluetooth_scanner_unavailable))
             return
         }
-        _state.update { it.copy(running = true, waiting = false, available = true, unavailableReason = null, statusText = "正在监听 BLE 广播…") }
+        _state.update { it.copy(running = true, waiting = false, available = true, unavailableReason = null, statusMessage = UiMessage(R.string.ble_listening_for_ble_broadcasts)) }
         job = scope.launch {
             while (true) {
                 try {
@@ -383,18 +387,18 @@ class BleScanner(
                     throw e
                 } catch (t: Throwable) {
                     Crash.log(id, t)
-                    note("汇总异常：${Crash.describe(t)}")
+                    note(msg(R.string.ble_summary_error, Crash.describe(t)))
                 }
                 delay(1000)
             }
         }
     }
 
-    private fun scanUnavailable(reason: String) {
+    private fun scanUnavailable(reason: UiMessage) {
         scanning = false
         _state.update {
             ModuleUiState(id = id, title = title, waiting = wanted, available = false,
-                unavailableReason = reason, statusText = "不可用", tick = it.tick)
+                unavailableReason = reason, statusMessage = UiMessage(R.string.report_unavailable), tick = it.tick)
         }
     }
 
@@ -412,7 +416,7 @@ class BleScanner(
         stopRadioScan()
         job?.cancel()
         job = null
-        _state.update { it.copy(running = false, waiting = false, statusText = "已停止") }
+        _state.update { it.copy(running = false, waiting = false, statusMessage = UiMessage(R.string.tracker_stopped)) }
     }
 
     override fun close() {
@@ -455,19 +459,19 @@ class BleScanner(
                 rules,
                 MatchSubject(
                     mac = d.address,
-                    texts = listOfNotNull(d.name, d.companyId?.let { Fingerprint.companyName(it) }),
+                    texts = listOfNotNull(d.name, d.companyId?.let { OuiData.ruleCompany(it) }),
                 ),
             )
             if (verdict.isWhitelisted) whitelistedAddrs.add(d.address)
             val seenSec = (now - d.firstSeen) / 1000
             val deviceFindings = verdict.radioFindings(
-                id, d.address, d.name ?: "无名称",
-                "地址 ${d.address}，信号 ${d.rssi} dBm，已持续 ${seenSec}s。", d.hits,
+                id, d.address, d.name ?: msg(R.string.ble_unnamed),
+                msg(R.string.ble_address_signal_dbm_observed_for_s, d.address, d.rssi, seenSec), d.hits,
             )
             val worst = deviceFindings.maxByOrNull { it.severity.rank }
             val persistentUnknown = !verdict.isWhitelisted && !verdict.isBlacklisted && d.name == null &&
                 d.hits.isEmpty() && seenSec >= 45 && d.rssi >= -72
-            val baseName = d.name ?: "(无名称广播)"
+            val baseName = d.name ?: msg(R.string.ble_unnamed_beacon)
             val displayTitle = when {
                 verdict.isWhitelisted -> "${verdict.whitelistedBy!!.name} · $baseName"
                 verdict.isBlacklisted -> "${verdict.blacklistedBy.first().name} · $baseName"
@@ -479,22 +483,22 @@ class BleScanner(
                     title = displayTitle,
                     subtitle = buildString {
                         append(d.address)
-                        append("  ·  广播 ").append(d.count).append(" 次")
-                        append("  ·  持续 ").append(seenSec).append("s")
+                        append(msg(R.string.ble_packets)).append(d.count).append(msg(R.string.packet_suffix))
+                        append(msg(R.string.ble_duration)).append(seenSec).append("s")
                         if (d.companyId != null) {
                             val cn = Fingerprint.companyName(d.companyId)
-                            append("  ·  厂商0x%04X".format(d.companyId))
+                            append(msg(R.string.ble_vendor_x, d.companyId))
                             if (cn != null) append("(").append(cn).append(")")
                         }
                         if (d.services.isNotEmpty()) append("  ·  UUID ").append(d.services.joinToString(","))
-                        if (Fingerprint.isRandomMac(d.address)) append("  ·  随机MAC")
+                        if (Fingerprint.isRandomMac(d.address)) append(msg(R.string.wifi_random_mac))
                     },
                     badge = when {
-                        verdict.isWhitelisted -> "自己设备"
-                        verdict.isBlacklisted -> "重点关注"
-                        worst != null && worst.severity.rank >= Severity.HIGH.rank -> "疑似摄像头"
-                        worst != null && worst.severity.rank >= Severity.MEDIUM.rank -> "待确认"
-                        persistentUnknown -> "常驻未知"
+                        verdict.isWhitelisted -> msg(R.string.records_my_devices)
+                        verdict.isBlacklisted -> msg(R.string.common_watch)
+                        worst != null && worst.severity.rank >= Severity.HIGH.rank -> msg(R.string.wifi_possible_camera)
+                        worst != null && worst.severity.rank >= Severity.MEDIUM.rank -> msg(R.string.wifi_review)
+                        persistentUnknown -> msg(R.string.ble_persistent)
                         else -> null
                     },
                     severity = if (verdict.isWhitelisted) Severity.INFO else (worst?.severity ?: if (persistentUnknown) Severity.LOW else Severity.INFO),
@@ -502,7 +506,7 @@ class BleScanner(
                     fraction = WifiScanner.rssiFraction(d.rssi),
                     selectable = true,
                     evidence = buildList {
-                        verdict.whitelistedBy?.let { add("命中用户白名单「${it.name}」（${it.summaryFields()}），已跳过报警") }
+                        verdict.whitelistedBy?.let { add(msg(R.string.wifi_matched_my_devices_alert_suppressed, it.name, it.summaryFields())) }
                         addAll(d.hits.map { it.evidence })
                         addAll(deviceFindings.firstOrNull { it.fromUserRule }?.evidence.orEmpty())
                     },
@@ -544,36 +548,36 @@ class BleScanner(
                     key = "ble:unknown-beacons",
                     severity = Severity.LOW,
                     confidence = 30,
-                    title = "发现 ${unknowns.size} 个常驻无名称 BLE 广播",
-                    detail = "这些设备没有名称也没有已知指纹，但持续广播且信号较强。" +
-                        "手机、耳机、手环、传感器都会这样，绝大多数是正常设备；" +
-                        "如果数量明显异常（比如房间里只有你一个人却有十几个），值得用寻踪页逐个靠近确认。",
+                    title = msg(R.string.ble_persistent_unnamed_ble_signals, unknowns.size),
+                    detail = msg(R.string.ble_these_devices_have_no_names_or) +
+                        msg(R.string.ble_phones_headphones_fitness_bands_and_sensors) +
+                        msg(R.string.ble_if_you_see_more_than_expected),
                     module = id,
                     evidence = unknowns.sortedByDescending { it.rssi }.take(12)
-                        .map { "${it.address}  ${it.rssi} dBm  广播 ${it.count} 次  持续 ${(now - it.firstSeen) / 1000}s" },
+                        .map { msg(R.string.ble_dbm_packets_duration_s, it.address, it.rssi, it.count, (now - it.firstSeen) / 1000) },
                 )
             )
         }
 
         val suspect = list.count { d -> d.hits.any { it.severity.rank >= Severity.HIGH.rank } }
         val metrics = listOf(
-            Metric("当前设备数", "${list.size}", "30 秒内有广播的设备"),
-            Metric("累计广播", "$total", "本轮启动以来收到的广播总数"),
-            Metric("广播速率", "%.1f/s".format(rate), "2.4G BLE 信道(37/38/39)繁忙度代理指标"),
-            Metric("疑似摄像头", "$suspect", "命中名称/厂商指纹的设备数"),
-            Metric("有名称", "${list.count { it.name != null }}", "无名广播更常见于传感器"),
-            Metric("常驻未知", "${list.count { d -> d.name == null && d.hits.none { it.severity != Severity.INFO } }}", "无名称无指纹的设备数"),
+            Metric(msg(R.string.ble_devices), "${list.size}", msg(R.string.ble_seen_in_the_last_seconds)),
+            Metric(msg(R.string.ble_packet_count), "$total", msg(R.string.ble_broadcasts_since_scanning_began)),
+            Metric(msg(R.string.ble_packet_rate), "%.1f/s".format(rate), msg(R.string.ble_activity_on_ble_channels_and)),
+            Metric(msg(R.string.wifi_possible_camera), "$suspect", msg(R.string.ble_devices_matching_a_name_or_vendor)),
+            Metric(msg(R.string.ble_named), "${list.count { it.name != null }}", msg(R.string.ble_sensors_often_have_no_name)),
+            Metric(msg(R.string.ble_persistent), "${list.count { d -> d.name == null && d.hits.none { it.severity != Severity.INFO } }}", msg(R.string.ble_devices_without_names_or_known_signatures)),
         )
 
         _state.update {
             it.copy(
-                statusText = if (!it.running) it.statusText
-                else if (lastError != null) "扫描异常：$lastError"
-                else "监听中 · ${list.size} 个设备 · %.1f 广播/秒".format(rate),
+                statusMessage = if (!it.running) it.statusMessage
+                else if (lastError != null) UiMessage(R.string.ble_scan_error, lastError)
+                else UiMessage(R.string.ble_listening_devices_packets_s, list.size, rate),
                 metrics = metrics,
-                barsTitle = "信号强度排行（越靠右越近，可用于靠近寻踪）",
+                barsTitle = msg(R.string.ble_signal_strength_longer_bars_mean_stronger),
                 bars = bars,
-                rowsTitle = "周边蓝牙设备",
+                rowsTitle = msg(R.string.ble_nearby_bluetooth_devices),
                 rows = rows,
                 findings = findings,
                 tick = it.tick + 1,

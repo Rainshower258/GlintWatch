@@ -1,6 +1,9 @@
 package com.glintwatch.core
 
 import android.content.Context
+import com.glintwatch.R
+import com.glintwatch.i18n.UiMessage
+import com.glintwatch.i18n.msg
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,8 +47,8 @@ object ReportBuilder {
                 key = "",
                 severity = finding.severity,
                 confidence = finding.confidence,
-                title = if (finding.fromUserRule) "自定义关注名单命中" else "独立检测线索",
-                detail = "[已脱敏]",
+                title = if (finding.fromUserRule) msg(R.string.report_watchlist_match) else msg(R.string.report_independent_finding),
+                detail = msg(R.string.report_redacted),
                 module = module,
                 fromUserRule = finding.fromUserRule,
             )
@@ -54,35 +57,35 @@ object ReportBuilder {
             ModuleUiState(
                 id = id,
                 title = when (id) {
-                    Modules.WIFI -> "Wi-Fi 热点"
-                    Modules.BLE -> "蓝牙广播"
-                    Modules.LAN -> "局域网设备"
-                    Modules.CELL -> "蜂窝基站"
-                    Modules.MAG -> "磁场"
-                    Modules.IR -> "红外与镜头反光"
+                    Modules.WIFI -> msg(R.string.report_wi_fi_networks)
+                    Modules.BLE -> msg(R.string.report_bluetooth_broadcasts)
+                    Modules.LAN -> msg(R.string.report_lan_devices)
+                    Modules.CELL -> msg(R.string.report_cell_towers)
+                    Modules.MAG -> msg(R.string.common_magnetic)
+                    Modules.IR -> msg(R.string.report_ir_and_reflections)
                     else -> id
                 },
                 available = state.available,
                 running = state.running,
                 tick = state.tick,
-                statusText = when {
-                    !state.available -> "不可用"
-                    state.running -> "运行中"
-                    state.tick > 0 -> "已运行"
-                    else -> "未运行"
+                statusMessage = when {
+                    !state.available -> UiMessage(R.string.report_unavailable)
+                    state.running -> UiMessage(R.string.report_running)
+                    state.tick > 0 -> UiMessage(R.string.report_checked)
+                    else -> UiMessage(R.string.report_not_run)
                 },
             )
         }
         return copy(
-            deviceModel = "[已脱敏]",
+            deviceModel = msg(R.string.report_redacted),
             androidVersion = "",
-            envLabel = "[已脱敏]",
-            ssid = ssid?.let { "[已脱敏]" },
-            localIp = localIp?.let { "[已脱敏]" },
+            envLabel = msg(R.string.report_redacted),
+            ssid = ssid?.let { msg(R.string.report_redacted) },
+            localIp = localIp?.let { msg(R.string.report_redacted) },
             summary = Score.overall(findings),
             allFindings = findings,
             moduleStates = states,
-            sweepSummary = if (sweepChecked) "已完成" else null,
+            sweepSummary = if (sweepChecked) msg(R.string.report_complete) else null,
         )
     }
 
@@ -102,80 +105,81 @@ object ReportBuilder {
                 else -> unchecked.add(name)
             }
         }
-        if (snap.sweepChecked) checked.add("已收录指纹定向快扫")
+        if (snap.sweepChecked) checked.add(msg(R.string.records_quick_scan_for_known_signatures))
         val independentFindings = snap.allFindings.filter { !it.fromUserRule }
         val userRuleFindings = snap.allFindings.filter { it.fromUserRule }
 
         return buildString {
-            appendLine("# 寻光哨 GlintWatch 房间排查报告")
+            appendLine(msg(R.string.report_glintwatch_room_inspection_report))
             appendLine()
-            appendLine("- **生成时间**：${snap.generatedAt}")
+            appendLine(msg(R.string.report_generated, snap.generatedAt))
             if (sanitize) {
-                appendLine("- **导出范围**：已保留模块、置信度与评分，已隐藏设备、网络与线索原文。")
+                appendLine(msg(R.string.report_redaction_modules_confidence_levels_and_scores))
             } else {
-                appendLine("- **测试设备**：${snap.deviceModel}（Android ${snap.androidVersion}）")
-                appendLine("- **网络环境**：${snap.envLabel}")
-                snap.ssid?.let { appendLine("- **当前 Wi-Fi**：SSID「$it」") }
-                snap.localIp?.let { appendLine("- **本机地址**：$it") }
+                appendLine(msg(R.string.report_device_android, snap.deviceModel, snap.androidVersion))
+                appendLine(msg(R.string.report_network, snap.envLabel))
+                snap.ssid?.let { appendLine(msg(R.string.report_wi_fi_ssid, it)) }
+                snap.localIp?.let { appendLine(msg(R.string.report_local_address, it)) }
             }
-            appendLine("- **自定义名单**：重点关注 ${snap.blacklistCount} 条 · 自己设备 ${snap.whitelistCount} 条")
+            appendLine(msg(R.string.report_custom_lists_watching_my_devices, snap.blacklistCount, snap.whitelistCount))
             appendLine()
-            appendLine("## 综合评估")
+            appendLine(msg(R.string.report_assessment))
             appendLine()
-            appendLine("- **独立线索评分**：${snap.summary.score} / 100（${snap.summary.label}）")
-            appendLine("- **说明**：${snap.summary.detail}")
-            appendLine("- **本次已排查维度**：${if (checked.isEmpty()) "无（尚未运行任何扫描模块）" else checked.joinToString("、")}")
+            appendLine(msg(R.string.report_independent_score, snap.summary.score, snap.summary.label))
+            appendLine(msg(R.string.report_notes, snap.summary.detail))
+            appendLine(msg(R.string.report_checked_modules, if (checked.isEmpty()) msg(R.string.report_none_no_scans_run) else checked.joinToString(msg(R.string.list_separator))))
             if (unavailable.isNotEmpty()) {
-                appendLine("- **当前不可用维度**：${unavailable.joinToString("、")}")
+                appendLine(msg(R.string.report_unavailable_modules, unavailable.joinToString(msg(R.string.list_separator))))
             }
             if (unchecked.isNotEmpty()) {
-                appendLine("- **本次未运行维度**：${unchecked.joinToString("、")}（未运行不代表安全）")
+                appendLine(msg(R.string.report_not_checked_unchecked_areas_may_still, unchecked.joinToString(msg(R.string.list_separator))))
             }
-            snap.sweepSummary?.let { appendLine("- **指纹快扫**：$it") }
+            snap.sweepSummary?.let { appendLine(msg(R.string.report_quick_scan, it)) }
             appendLine()
-            appendLine("## 独立检测线索（${independentFindings.size} 条）")
+            appendLine(msg(R.string.report_independent_findings, independentFindings.size))
             appendLine()
             if (independentFindings.isEmpty()) {
-                appendLine("本次未发现独立设备线索。")
+                appendLine(msg(R.string.report_no_independent_device_findings))
+                appendLine()
             } else {
                 independentFindings.forEachIndexed { idx, f ->
-                    appendLine("### ${idx + 1}. [${f.severity.label} · 置信度 ${f.confidence}%] ${f.title}")
-                    appendLine("- 来源模块：`${f.module}`")
-                    appendLine("- 详情：${f.detail}")
+                    appendLine(msg(R.string.report_finding_title, idx + 1, f.severity.label, f.confidence, f.title))
+                    appendLine(msg(R.string.report_module, f.module))
+                    appendLine(msg(R.string.report_details, f.detail))
                     if (f.evidence.isNotEmpty()) {
-                        appendLine("- 原始依据：")
+                        appendLine(msg(R.string.report_evidence))
                         f.evidence.forEach { e -> appendLine("  - $e") }
                     }
                     appendLine()
                 }
             }
             if (userRuleFindings.isNotEmpty()) {
-                appendLine("## 自定义关注名单命中（${userRuleFindings.size} 条，不计入独立评分）")
+                appendLine(msg(R.string.report_watchlist_matches_excluded_from_the_independent, userRuleFindings.size))
                 appendLine()
                 userRuleFindings.forEachIndexed { idx, f ->
-                    appendLine("### ${idx + 1}. [关注名单] ${f.title}")
-                    appendLine("- 来源模块：`${f.module}`")
-                    appendLine("- 详情：${f.detail}")
+                    appendLine(msg(R.string.report_watchlist, idx + 1, f.title))
+                    appendLine(msg(R.string.report_module, f.module))
+                    appendLine(msg(R.string.report_details, f.detail))
                     if (f.evidence.isNotEmpty()) {
-                        appendLine("- 匹配依据：")
+                        appendLine(msg(R.string.report_matching_evidence))
                         f.evidence.forEach { e -> appendLine("  - $e") }
                     }
                     appendLine()
                 }
             }
-            appendLine("## 模块摘要")
+            appendLine(msg(R.string.report_module_summary))
             appendLine()
             for (id in Modules.ORDER) {
                 val st = snap.moduleStates[id] ?: continue
-                appendLine("- **${st.title}**：${if (!st.available) st.unavailableReason ?: "不可用" else st.statusText}")
+                appendLine(msg(R.string.report_module_status, st.title, if (!st.available) st.unavailableReason?.render() ?: msg(R.string.report_unavailable) else st.statusText))
                 if (st.metrics.isNotEmpty()) {
-                    appendLine("  - 指标：${st.metrics.joinToString(" | ") { "${it.label}=${it.value}" }}")
+                    appendLine(msg(R.string.report_metrics, st.metrics.joinToString(" | ") { "${it.label}=${it.value}" }))
                 }
             }
             appendLine()
-            appendLine("## 能力边界与合规声明")
+            appendLine(msg(R.string.report_limitations_and_authorized_use))
             appendLine()
-            appendLine("GlintWatch 仅显示附近信号与设备服务线索。品牌、开放端口、红外亮点及自定义名单命中，都不能单独证明设备位于本房间、正在拍摄或存在偷拍行为；未发现线索也不能排除偷拍。纯离线无红外 SD 卡设备、有线模拟摄像头及非 Wi-Fi/BLE 射频图传超出手机硬件能力范围。主动局域网检查仅应在自有网络或取得网络管理者明确授权的范围内启用；发现具体疑点请记录现场并交由警方或有权限人员核查。")
+            appendLine(msg(R.string.report_limitations))
         }
     }
 

@@ -8,6 +8,7 @@ import android.telephony.CellInfoLte
 import android.telephony.CellInfoNr
 import android.telephony.CellInfoWcdma
 import android.telephony.TelephonyManager
+import com.glintwatch.R
 import com.glintwatch.core.AppLog
 import com.glintwatch.core.Bar
 import com.glintwatch.core.Crash
@@ -19,6 +20,8 @@ import com.glintwatch.core.Modules
 import com.glintwatch.core.Perms
 import com.glintwatch.core.RowItem
 import com.glintwatch.core.Severity
+import com.glintwatch.i18n.UiMessage
+import com.glintwatch.i18n.msg
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +39,7 @@ import kotlinx.coroutines.launch
 class CellScanner(private val ctx: Context) : Detector {
 
     override val id = Modules.CELL
-    override val title = "蜂窝基站 / 小区"
+    override val title get() = msg(R.string.cell_cell_towers)
 
     private val _state = MutableStateFlow(ModuleUiState(id = id, title = title))
     override val state: StateFlow<ModuleUiState> = _state.asStateFlow()
@@ -49,11 +52,11 @@ class CellScanner(private val ctx: Context) : Detector {
     override fun start() {
         if (job?.isActive == true) return
         if (tm == null) {
-            _state.update { it.copy(available = false, unavailableReason = "本机无蜂窝模块", statusText = "不可用") }
+            _state.update { it.copy(available = false, unavailableReason = UiMessage(R.string.cell_this_phone_has_no_cellular_radio), statusMessage = UiMessage(R.string.report_unavailable)) }
             return
         }
         job = scope.launch {
-            _state.update { it.copy(running = true, statusText = "正在读取小区信息…") }
+            _state.update { it.copy(running = true, statusMessage = UiMessage(R.string.cell_reading_cell_information)) }
             while (true) {
                 try {
                     publish()
@@ -70,7 +73,7 @@ class CellScanner(private val ctx: Context) : Detector {
     override fun stop() {
         job?.cancel()
         job = null
-        _state.update { it.copy(running = false, statusText = "已停止") }
+        _state.update { it.copy(running = false, statusMessage = UiMessage(R.string.tracker_stopped)) }
     }
 
     override fun close() {
@@ -206,7 +209,7 @@ class CellScanner(private val ctx: Context) : Detector {
                     }
                 }
             } catch (e: RuntimeException) {
-                note("跳过不可读取的小区记录（${e.javaClass.simpleName}）")
+                note(msg(R.string.cell_skipped_unreadable_cell_record, e.javaClass.simpleName))
             }
         }
 
@@ -221,7 +224,7 @@ class CellScanner(private val ctx: Context) : Detector {
             rows.add(
                 RowItem(
                     id = "${c.tech}:${c.pci}:${c.ch}",
-                    title = "${if (c.registered) "服务小区" else "邻区"} · ${c.tech} · ${c.band}",
+                    title = "${if (c.registered) msg(R.string.cell_serving_cell) else msg(R.string.cell_neighbor)} · ${c.tech} · ${c.band}",
                     subtitle = buildString {
                         append("PCI/PSC ").append(c.pci)
                         append("  ·  ").append(if (c.tech.startsWith("NR")) "NR-ARFCN " else "EARFCN/ARFCN ").append(c.ch)
@@ -229,7 +232,7 @@ class CellScanner(private val ctx: Context) : Detector {
                         if (c.timing != null) append("  ·  ").append(c.timing)
                         append('\n').append(c.quality)
                     },
-                    badge = if (c.registered) "已驻留" else null,
+                    badge = if (c.registered) msg(R.string.cell_connected) else null,
                     severity = lvl,
                     trailing = if (c.rsrp == Int.MAX_VALUE) null else "${c.rsrp} dBm",
                     fraction = rsrpFraction(c.rsrp),
@@ -253,8 +256,8 @@ class CellScanner(private val ctx: Context) : Detector {
                     key = "cell:2g",
                     severity = Severity.INFO,
                     confidence = 18,
-                    title = "在驻留 ${serving.tech} 的同时看到 ${gsm.size} 个 2G 小区",
-                    detail = "同时收到不同制式的邻区信号可能是正常测量，此项仅供参考。",
+                    title = msg(R.string.cell_serving_network_nearby_g_cells, serving.tech, gsm.size),
+                    detail = msg(R.string.cell_neighboring_cells_can_use_different_network),
                     module = id,
                 )
             )
@@ -262,30 +265,30 @@ class CellScanner(private val ctx: Context) : Detector {
         // 多个小区可共享 PCI 和频点，重复组合仅记入日志。
         val dupPci = unique.groupBy { it.pci to it.ch }.filter { it.value.size > 1 }
         if (dupPci.isNotEmpty()) {
-            note("同一 PCI/频点出现 ${dupPci.size} 组重复上报（已去重，不再作为异常结论）")
+            note(msg(R.string.cell_duplicate_reports_on_the_same_pci, dupPci.size))
         }
 
         if (cells.isEmpty()) {
             val reason = when {
-                Perms.airplaneOn(ctx) -> "当前处于飞行模式"
-                t.simState != TelephonyManager.SIM_STATE_READY -> "SIM 卡未就绪（无卡/未解锁）"
-                else -> "无服务或系统未上报小区信息"
+                Perms.airplaneOn(ctx) -> msg(R.string.cell_airplane_mode_is_on)
+                t.simState != TelephonyManager.SIM_STATE_READY -> msg(R.string.cell_sim_missing_or_locked)
+                else -> msg(R.string.cell_no_service_or_cell_data_unavailable)
             }
             _state.update {
                 it.copy(
                     available = true,
-                    statusText = "未读取到小区（$reason）",
+                    statusMessage = UiMessage(R.string.cell_no_cell_data, reason),
                     metrics = listOf(
-                        Metric("状态", "无小区信息", reason),
-                        Metric("运营商", t.networkOperatorName ?: "-"),
-                        Metric("飞行模式", if (Perms.airplaneOn(ctx)) "开" else "关"),
+                        Metric(msg(R.string.cell_status), msg(R.string.cell_no_data), reason),
+                        Metric(msg(R.string.cell_carrier), t.networkOperatorName ?: "-"),
+                        Metric(msg(R.string.home_airplane_mode), if (Perms.airplaneOn(ctx)) msg(R.string.cell_on) else msg(R.string.cell_off)),
                     ),
                     rowsTitle = null,
                     rows = emptyList(),
                     barsTitle = null,
                     bars = emptyList(),
                     findings = emptyList(),
-                    note = "蜂窝模块在无卡/无服务时读不到基站列表，这是正常的，不影响 Wi-Fi/BLE/局域网三个模块工作。",
+                    note = msg(R.string.cell_cell_data_may_be_unavailable_without),
                     tick = it.tick + 1,
                     log = logSnapshot(),
                 )
@@ -305,14 +308,14 @@ class CellScanner(private val ctx: Context) : Detector {
         }
 
         val metrics = listOf(
-            Metric("服务小区", serving?.let { "${it.tech} ${it.band} PCI${it.pci}" } ?: "无", "当前驻留小区"),
-            Metric("小区总数", "${unique.size}", "服务小区 + 可读到的邻区"),
-            Metric("邻区数", "${unique.count { !it.registered }}", if (unique.count { !it.registered } == 0) "系统未上报邻区（Android 12+ 常见）" else null),
-            Metric("运营商", t.networkOperatorName ?: "-", simName?.let { "SIM: $it" }),
-            Metric("漫游", when (roaming) {
-                true -> "是"
-                false -> "否"
-                null -> "未知"
+            Metric(msg(R.string.cell_serving_cell), serving?.let { "${it.tech} ${it.band} PCI${it.pci}" } ?: msg(R.string.cell_none), msg(R.string.cell_current)),
+            Metric(msg(R.string.cell_total_cells), "${unique.size}", msg(R.string.cell_serving_and_visible_neighboring_cells)),
+            Metric(msg(R.string.cell_neighbors), "${unique.count { !it.registered }}", if (unique.count { !it.registered } == 0) msg(R.string.cell_no_neighbors_reported_common_on_android) else null),
+            Metric(msg(R.string.cell_carrier), t.networkOperatorName ?: "-", simName?.let { "SIM: $it" }),
+            Metric(msg(R.string.cell_roaming), when (roaming) {
+                true -> msg(R.string.cell_yes)
+                false -> msg(R.string.cell_no)
+                null -> msg(R.string.wifi_unknown)
             }),
         )
 
@@ -321,14 +324,14 @@ class CellScanner(private val ctx: Context) : Detector {
                 running = true,
                 available = true,
                 unavailableReason = null,
-                statusText = "已读取 ${unique.size} 个小区 · ${stamp()}",
+                statusMessage = UiMessage(R.string.cell_cells, unique.size, stamp()),
                 metrics = metrics,
-                barsTitle = "各小区场强（RSRP/dBm，越靠右越强）",
+                barsTitle = msg(R.string.cell_cell_signal_rsrp_in_dbm_longer),
                 bars = bars,
-                rowsTitle = "小区明细",
+                rowsTitle = msg(R.string.cell_cell_details),
                 rows = rows,
                 findings = findings,
-                note = "提示：Android 12 起普通应用多数只能拿到服务小区，邻区为空属于系统限制。",
+                note = msg(R.string.cell_on_android_and_later_apps_may),
                 tick = it.tick + 1,
                 log = logSnapshot(),
             )
@@ -338,7 +341,7 @@ class CellScanner(private val ctx: Context) : Detector {
     private fun locationUnavailable() {
         _state.update {
             ModuleUiState(id = id, title = title, running = it.running, available = false,
-                unavailableReason = "缺少精确位置权限，无法读取小区信息", statusText = "缺权限", tick = it.tick)
+                unavailableReason = UiMessage(R.string.cell_precise_location_permission_required_to_read), statusMessage = UiMessage(R.string.main_permissions), tick = it.tick)
         }
     }
 

@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * 规则样例使用文档地址、本地管理 MAC 和合成端口。
  */
-class CustomRulesTest {
+class CustomRulesTest : LocalizedTest() {
 
     @Test
     fun radioRuleAlertsKeepFingerprintEvidenceAndScoreIndependent() {

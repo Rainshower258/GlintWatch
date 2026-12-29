@@ -1,5 +1,7 @@
 package com.glintwatch.core
 
+import com.glintwatch.R
+import com.glintwatch.i18n.msg
 import kotlin.math.roundToInt
 
 /** 将信号强度映射为提示音间隔和显示档位。阈值只表示相对强弱。 */
@@ -32,11 +34,13 @@ object Proximity {
         return ANCHORS.last().second
     }
 
-    enum class Level(val label: String, val severity: Severity) {
-        FAR("较远", Severity.INFO),
-        NEAR("较近", Severity.LOW),
-        CLOSE("很近", Severity.MEDIUM),
-        TOUCH("信号很强", Severity.HIGH),
+    enum class Level(private val labelId: Int, val severity: Severity) {
+        FAR(R.string.signal_weak, Severity.INFO),
+        NEAR(R.string.signal_moderate, Severity.LOW),
+        CLOSE(R.string.signal_strong, Severity.MEDIUM),
+        TOUCH(R.string.signal_very_strong, Severity.HIGH);
+
+        val label: String get() = msg(labelId)
     }
 
     fun level(rssi: Int): Level = when {

@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 纯函数测试。私网场景使用合成 RFC 1918 地址，非私网场景使用文档保留地址。所有断言均不发包。 */
-class SecurityGuardrailsTest {
+class SecurityGuardrailsTest : LocalizedTest() {
 
     @Test
     fun subnetGuardrailBlocksPublicAndCrossSubnetTargets() {

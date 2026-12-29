@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,11 +28,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.glintwatch.R
 import com.glintwatch.RadarTarget
 import com.glintwatch.core.ModuleUiState
 import com.glintwatch.core.RowItem
 import com.glintwatch.core.RuleListType
 import com.glintwatch.core.Severity
+import com.glintwatch.i18n.msg
 
 /** 展示模块状态、启停操作和排查结果。较长的设备列表默认折叠。 */
 @Composable
@@ -64,16 +67,16 @@ fun ModuleScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     StatusPill(state.running, state.statusText)
-                    if (requestedByFinder) Text("寻踪页已开启此扫描", color = Sh.Dim, fontSize = 10.sp)
+                    if (requestedByFinder) Text(msg(R.string.module_tracker_is_also_scanning), color = Sh.Dim, fontSize = 10.sp)
                 }
                 Spacer(Modifier.width(10.dp))
                 val btnText = when {
-                    requestedByFinder && requestedHere == false -> "在网络页启用"
-                    requestedByFinder && requestedHere == true -> "停止网络页扫描"
-                    requestedHere == true && !state.running -> "取消等待"
-                    state.running -> "停止"
-                    state.waiting -> "取消等待"
-                    else -> "开始排查"
+                    requestedByFinder && requestedHere == false -> msg(R.string.module_enable_here)
+                    requestedByFinder && requestedHere == true -> msg(R.string.module_stop_here)
+                    requestedHere == true && !state.running -> msg(R.string.module_cancel_wait)
+                    state.running -> msg(R.string.module_stop)
+                    state.waiting -> msg(R.string.module_cancel_wait)
+                    else -> msg(R.string.module_start_scan)
                 }
                 if (requestedHere ?: (state.running || state.waiting)) {
                     GlassSecondaryButton(btnText) { onToggle() }
@@ -90,10 +93,10 @@ fun ModuleScreen(
         // 不可用原因
         if (!state.available || state.unavailableReason != null) {
             SectionCard(tint = Sh.of(Severity.MEDIUM).copy(alpha = 0.10f)) {
-                SeverityBadge(Severity.MEDIUM, "暂不可用")
+                SeverityBadge(Severity.MEDIUM, msg(R.string.module_unavailable))
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    state.unavailableReason ?: "该模块当前不可用",
+                    state.unavailableReason?.render() ?: msg(R.string.module_this_module_is_currently_unavailable),
                     color = Sh.Text,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
@@ -103,7 +106,7 @@ fun ModuleScreen(
 
         // 优先展示本模块的发现。
         if (state.findings.isNotEmpty()) {
-            SectionCard(title = "发现的线索（${state.findings.size}）") {
+            SectionCard(title = msg(R.string.home_findings, state.findings.size)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     state.findings.sortedWith(
                         compareByDescending<com.glintwatch.core.Finding> { it.severity.rank }
@@ -118,11 +121,11 @@ fun ModuleScreen(
         if (shownRows.isNotEmpty()) {
             val visibleRows = if (showAllRows || shownRows.size <= 30) shownRows else shownRows.take(30)
             SectionCard(
-                title = state.rowsTitle ?: "扫描结果",
-                subtitle = if (frozen != null) "已锁定画面（$frozenAt）· 共 ${shownRows.size} 条" else "共 ${shownRows.size} 条",
+                title = state.rowsTitle ?: msg(R.string.module_scan_results),
+                subtitle = if (frozen != null) msg(R.string.module_paused_at_total, frozenAt, shownRows.size) else msg(R.string.module_total, shownRows.size),
             ) {
                 if (onSelectTarget != null) {
-                    TextButtonPlain(if (frozen != null) "恢复实时更新" else "暂时冻结列表（方便点选）") {
+                    TextButtonPlain(if (frozen != null) msg(R.string.module_resume_live_updates) else msg(R.string.module_pause_list_to_select)) {
                         if (frozen != null) {
                             frozen = null
                         } else {
@@ -146,7 +149,7 @@ fun ModuleScreen(
                 }
                 if (shownRows.size > 30) {
                     Spacer(Modifier.height(8.dp))
-                    TextButtonPlain(if (showAllRows) "只看前 30 条" else "展开全部 ${shownRows.size} 条") {
+                    TextButtonPlain(if (showAllRows) msg(R.string.module_show_first) else msg(R.string.module_show_all, shownRows.size)) {
                         showAllRows = !showAllRows
                     }
                 }
@@ -155,7 +158,7 @@ fun ModuleScreen(
 
         // 条形图（信道/场强/磁场波形）
         if (state.bars.isNotEmpty()) {
-            SectionCard(title = state.barsTitle ?: "信号分布") { BarChart(state.bars) }
+            SectionCard(title = state.barsTitle ?: msg(R.string.module_signal_distribution)) { BarChart(state.bars) }
         }
 
         // 技术指标（默认折叠，保持主界面清爽）
@@ -167,8 +170,8 @@ fun ModuleScreen(
                         .clickable { showMetrics = !showMetrics },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("详细数据指标（${state.metrics.size}）", color = Sh.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    Text(if (showMetrics) "收起" else "展开", color = Sh.Dim, fontSize = 11.sp)
+                    Text(msg(R.string.module_metrics, state.metrics.size), color = Sh.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Text(if (showMetrics) msg(R.string.home_collapse) else msg(R.string.home_expand), color = Sh.Dim, fontSize = 11.sp)
                 }
                 if (showMetrics) {
                     Spacer(Modifier.height(10.dp))
@@ -186,8 +189,8 @@ fun ModuleScreen(
                         .clickable { showLog = !showLog },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("模块日志（${state.log.size}）", color = Sh.Text, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    Text(if (showLog) "收起" else "展开", color = Sh.Dim, fontSize = 11.sp)
+                    Text(msg(R.string.module_log, state.log.size), color = Sh.Text, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(if (showLog) msg(R.string.home_collapse) else msg(R.string.home_expand), color = Sh.Dim, fontSize = 11.sp)
                 }
                 if (showLog) {
                     Spacer(Modifier.height(8.dp))
@@ -267,7 +270,7 @@ fun ChoiceRow(label: String, hint: String?, choices: List<Int>, selected: Int, s
 
 @Composable
 fun ActionRow(vararg actions: Pair<String, () -> Unit>) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         actions.forEach { (label, cb) ->
             GlassSecondaryButton(label) { cb() }
         }

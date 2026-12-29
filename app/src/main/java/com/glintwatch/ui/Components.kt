@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,8 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -33,18 +36,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.glintwatch.R
 import com.glintwatch.core.Bar
 import com.glintwatch.core.Finding
 import com.glintwatch.core.Metric
 import com.glintwatch.core.RowItem
 import com.glintwatch.core.RuleListType
 import com.glintwatch.core.Severity
+import com.glintwatch.i18n.msg
 
 /** 深色巡检界面共用的颜色与严重程度映射。 */
 object Sh {
@@ -132,7 +139,7 @@ fun GlassPrimaryButton(
             .padding(horizontal = 18.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = textColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, color = textColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -154,7 +161,7 @@ fun GlassSecondaryButton(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = textColor, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(text, color = textColor, fontSize = 12.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
     }
 }
 
@@ -262,9 +269,11 @@ fun FloatingGlassDock(
 /** 右上角轻指引「?」圆按钮 */
 @Composable
 fun HelpPillButton(onClick: () -> Unit) {
+    val description = msg(R.string.help)
     Box(
         modifier = Modifier
             .size(32.dp)
+            .semantics { contentDescription = description }
             .clip(CircleShape)
             .background(Color(0x16FFFFFF))
             .border(1.dp, Sh.GlassBorder, CircleShape)
@@ -284,7 +293,7 @@ fun GuideDialog(title: String, tips: List<String>, onDismiss: () -> Unit) {
         shape = GlassCardShape,
         title = { Text(title, color = Sh.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 tips.forEach { t ->
                     Text(t, color = Sh.Dim, fontSize = 12.sp, lineHeight = 18.sp)
                 }
@@ -292,7 +301,7 @@ fun GuideDialog(title: String, tips: List<String>, onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("知道了", color = Sh.Accent)
+                Text(msg(R.string.common_got_it), color = Sh.Accent)
             }
         },
     )
@@ -466,20 +475,20 @@ fun ItemRow(
             (row.quickIp != null || row.quickMac != null || row.quickKeyword != null)
         if (row.evidence.isNotEmpty() || (onSelect != null && row.selectable) || canQuickRule) {
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (row.evidence.isNotEmpty()) {
-                    TextButtonPlain(if (expanded) "收起详情" else "详情（${row.evidence.size}）") {
+                    TextButtonPlain(if (expanded) msg(R.string.common_hide_details) else msg(R.string.common_details, row.evidence.size)) {
                         expanded = !expanded
                     }
                 }
                 if (onSelect != null && row.selectable) {
-                    TextButtonPlain("去寻踪") { onSelect(row) }
+                    TextButtonPlain(msg(R.string.common_track)) { onSelect(row) }
                 }
                 if (canQuickRule && !row.isWhitelisted) {
-                    TextButtonPlain("标为自己设备") { onQuickRule!!(row, RuleListType.WHITELIST) }
+                    TextButtonPlain(msg(R.string.common_mark_as_mine)) { onQuickRule!!(row, RuleListType.WHITELIST) }
                 }
                 if (canQuickRule && !row.isBlacklisted) {
-                    TextButtonPlain("重点关注") { onQuickRule!!(row, RuleListType.BLACKLIST) }
+                    TextButtonPlain(msg(R.string.common_watch)) { onQuickRule!!(row, RuleListType.BLACKLIST) }
                 }
             }
             if (expanded) {
@@ -522,7 +531,7 @@ fun FindingCard(f: Finding, onLocate: (() -> Unit)? = null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SeverityBadge(f.severity)
             Spacer(Modifier.width(6.dp))
-            Text("可信度 ${f.confidence}%", color = c, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            Text(msg(R.string.common_confidence, f.confidence), color = c, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             Spacer(Modifier.weight(1f))
             Text(moduleLabel(f.module), color = Sh.Dim, fontSize = 10.sp)
         }
@@ -534,12 +543,12 @@ fun FindingCard(f: Finding, onLocate: (() -> Unit)? = null) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (f.evidence.isNotEmpty()) {
-                    TextButtonPlain(if (expanded) "收起依据" else "查看依据（${f.evidence.size}）") {
+                    TextButtonPlain(if (expanded) msg(R.string.common_hide_evidence) else msg(R.string.common_evidence, f.evidence.size)) {
                         expanded = !expanded
                     }
                 }
                 if (onLocate != null) {
-                    TextButtonPlain("前往查看") { onLocate() }
+                    TextButtonPlain(msg(R.string.common_view)) { onLocate() }
                 }
             }
             if (expanded) {
@@ -553,13 +562,13 @@ fun FindingCard(f: Finding, onLocate: (() -> Unit)? = null) {
 }
 
 private fun moduleLabel(id: String): String = when (id) {
-    "wifi" -> "附近热点"
-    "ble" -> "蓝牙设备"
-    "lan" -> "同网设备"
-    "sweep" -> "快速排查"
-    "cell" -> "基站"
-    "mag" -> "磁场"
-    "ir" -> "红外/反光"
+    "wifi" -> msg(R.string.main_wi_fi)
+    "ble" -> msg(R.string.main_bluetooth)
+    "lan" -> msg(R.string.main_lan)
+    "sweep" -> msg(R.string.common_quick_scan)
+    "cell" -> msg(R.string.main_cellular)
+    "mag" -> msg(R.string.common_magnetic)
+    "ir" -> msg(R.string.common_ir_reflections)
     else -> id
 }
 

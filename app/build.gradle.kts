@@ -11,8 +11,8 @@ android {
         applicationId = "com.glintwatch"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     signingConfigs {
@@ -51,6 +51,11 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    // Both languages must be available for in-app switching without a download.
+    bundle {
+        language { enableSplit = false }
     }
 
     packaging {
